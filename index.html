@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Utilix — free browser tools for images, PDFs, data, code, text, design, files, business, social, security and media. No sign-up, no uploads.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4f46e5">
+<title>Utilix — Everyday tools, on your device</title>
+<link rel="stylesheet" href="assets/css/main.css">
+<!-- Optional CDN libraries, used only by the tools that need them (PDF, ZIP, QR).
+     Everything else is pure browser APIs. If offline, those tools show a clear message. -->
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>if (window.pdfjsLib) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="#/"><span class="brand-mark"></span><span id="brandName">Utilix</span> <small id="brandSub"></small></a>
+  <nav class="nav" id="mainNav"></nav>
+  <div class="top-actions">
+    <button class="icon-btn" id="searchBtn" type="button" aria-label="Search">⌕ <span id="searchBtnLabel">Search</span> <kbd>Ctrl K</kbd></button>
+    <select id="langSel" class="input" style="width:auto" aria-label="Language"><option value="en">English</option><option value="ar">العربية</option></select>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle theme">◐</button>
+  </div>
+</div></header>
+<main class="wrap" id="app" aria-live="polite"></main>
+<footer><div class="wrap" id="footerText"></div></footer>
+<div id="dropOverlay"></div>
+<div class="palette-cmd" id="palette"><div class="palette-panel">
+  <input id="paletteInput" type="search" placeholder="Search tools…  (Esc to close)" autocomplete="off">
+  <div class="pal-list" id="paletteList"></div>
+</div></div>
+<div id="toast" role="status"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/shared.js"></script>
+<script src="assets/js/tools-shared.js"></script>
+<script src="assets/js/tools/images.js"></script>
+<script src="assets/js/tools/pdf.js"></script>
+<script src="assets/js/tools/data.js"></script>
+<script src="assets/js/tools/developer.js"></script>
+<script src="assets/js/tools/text.js"></script>
+<script src="assets/js/tools/design.js"></script>
+<script src="assets/js/tools/files.js"></script>
+<script src="assets/js/tools/utilities.js"></script>
+<script src="assets/js/tools/business.js"></script>
+<script src="assets/js/tools/social.js"></script>
+<script src="assets/js/tools/security.js"></script>
+<script src="assets/js/tools/media.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

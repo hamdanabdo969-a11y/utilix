@@ -2,7 +2,7 @@
 
 Less busywork. More possibility.
 
-Utilix is a small, everyday toolkit that lives in your browser. **144 free tools in 12 categories** — images, PDFs, data, code, text, design, files, business, social, security and media — everything in one place, so you can get a small task done and move on.
+Utilix is a small, everyday toolkit that lives in your browser. **216 free tools in 12 categories** — images, PDFs, data, code, text, design, files, business, social, security and media — everything in one place, so you can get a small task done and move on.
 
 No sign-up. No uploads. Just get it done. All code is original, written for this project in vanilla HTML, CSS and JavaScript.
 
@@ -224,6 +224,39 @@ Rename the site: edit `siteName` in `assets/js/config.js` — one edit, everywhe
 - **Phishing Checker (Batch 7)** is heuristic guidance, not a verdict. A clean result does NOT mean a message is safe.
 - **Audio Loop Maker (Batch 7)** is playback only — it does not export a looped file.
 - **Social Media Image Size Guide (Batch 7)** sizes are the platforms' recommended sizes as of 2026 — they change, so check before publishing.
+- **Image Format Info (Batch 8)** parses PNG, JPEG and GIF headers only. WebP, AVIF and BMP are not parsed in this build; their dimensions are still shown from the browser's decoder.
+- **Image Colour Picker (Batch 8)** reads the pixel you click from the scaled-down preview — on a very small preview the sampled pixel may be an average of neighbours, not the exact original pixel.
+- **PDF Word Cloud (Batch 8)** counts words from the text layer only; scanned pages contribute nothing. Stop-words are English only, so other languages keep their common words in the list.
+- **PDF Annotation Counter (Batch 8)** counts annotations pdf.js reports; some viewers hide or flatten annotations, and form-field widgets are counted as annotations too.
+- **HTML Minifier (Batch 8)** is a safe subset: it protects `<pre>`, `<textarea>`, `<script>` and `<style>` contents, but a comment-like sequence inside a quoted attribute value would be damaged — check the output before shipping.
+- **TOML to JSON (Batch 8)** is a subset: tables (incl. dotted), key=value, strings, integers, floats, booleans, dates-as-text and inline arrays. It does NOT support multi-line strings, inline tables, anchors, or duplicate keys (reported as errors).
+- **Speech to Text (Batch 8)** needs Chrome or Edge and microphone permission; Firefox and Safari do not support the Web Speech API. Most browsers send audio to their own speech service — this page sends nothing itself.
+- **Word Scrambler (Batch 8)** shuffles letters only; it cannot unscramble text and is not encryption.
+- **CSS Filter Generator (Batch 8)** previews the filter with CSS only — the image file is not changed. The generated `filter:` line works in modern browsers.
+- **Audio Bitrate / Format Info (Batch 8)** estimates bitrate as file size ÷ duration. VBR files and files with large embedded artwork make the estimate less accurate; the estimate is labelled as such.
+- **Video Resolution Sorter (Batch 8)** reads resolution from the browser's decoder; unsupported codecs are listed as unreadable, never guessed.
+- **Subscription Cost Tracker (Batch 8)** lives only in this browser's localStorage and does no currency conversion — all costs are in the currency you type.
+- **Data Leak Self-Assessment (Batch 8)** is guidance only: a score from 8 self-reported questions is not a security audit, and a low score does not mean you are safe.
+- **Platform Comparison Table (Batch 8)** is a local table as of 2026 — limits and sizes change, so check the platform before publishing.
+- **Random Name Generator (Batch 8)** uses real names of historical computing pioneers — good for placeholders, never present them as real users.
+- **PDF to Images (Batch 9)** renders each page as a PNG at the scale you pick (1× ≈ 72 DPI, 2× ≈ 144 DPI, 3× ≈ 216 DPI). The text layer is lost — a PNG is a picture, not text. Very large PDFs take a while and use a lot of memory.
+- **PDF Info (Batch 9)** reports whatever metadata the file itself stores; an empty field means the file never recorded it. Page sizes are the stored page boxes, before any rotation is applied.
+- **JWT Generator (Batch 9)** signs HS256 only, entirely in the browser. A token is only as trustworthy as whoever holds the secret — generating a token does not make any service accept it, and anyone with the secret can forge tokens for it.
+- **XML Formatter (Batch 9)** re-serialises the document, so insignificant whitespace is normalised. Added line breaks and indentation become part of mixed-content text — check the output before using it in a whitespace-sensitive document.
+- **JSON to TSV (Batch 9)** replaces tabs and line breaks inside a value with a single space, so the table stays aligned — a deliberate, visible loss.
+- **CSV to XML (Batch 9)** uses elements only, no attributes. A header that is not a valid XML name becomes field, field_2, … so the result is always well-formed.
+- **Morse Code Translator (Batch 9)** covers letters A–Z, digits and common punctuation only; other characters are skipped and listed.
+- **Image Tile Splitter (Batch 9)** cuts equal tiles; if the pixels do not divide evenly, the last column and row take the leftover pixels.
+- **Image Average Colour (Batch 9)** averages a downscaled copy (longest side 200 px) — the average of the sampled pixels, very close to the true average. Transparent pixels are blended over white.
+- **File Encryptor (Batch 9)** uses AES-256-GCM with PBKDF2 (100,000 rounds, SHA-256); the file is salt (16 bytes) + IV (12 bytes) + ciphertext. Lose the password and the file is unrecoverable — by design.
+- **PIN Generator (Batch 9)** uses crypto-random digits; a PIN alone is not strong security — it only protects a lock when combined with a limit on wrong tries.
+- **Audio Merger (Batch 9)** joins files with no gap and no crossfade, rendering everything at 44,100 Hz stereo; export is uncompressed WAV (16-bit PCM).
+- **Audio Reverser (Batch 9)** reverses sample by sample and exports uncompressed WAV (16-bit PCM).
+- **Work Hours Calculator (Batch 9)** is simple time maths — an end earlier than the start is read as crossing midnight. It knows nothing about holidays or overtime law.
+- **Pay Rise Calculator (Batch 9)** shows gross pay only, before tax and deductions — the new figure is not take-home pay.
+- **ROI Calculator (Batch 9)** annualises by assuming the gain compounded evenly over the years held — a simplification, not a market forecast. Fees, tax and inflation are ignored; not financial advice.
+- **Hashtag Generator / Post Idea Generator (Batch 9)** are template-based, not AI. Hashtags do not guarantee reach, and ideas are starting points — rewrite them in your own voice.
+- **File Name Sorter (Batch 9)** sorts by name only (natural sort: digit runs compared as numbers). Contents and dates are ignored; no files are renamed or moved.
 
 ## Batch 6 — 24 more tools (144 total)
 
@@ -258,6 +291,40 @@ Rename the site: edit `siteName` in `assets/js/config.js` — one edit, everywhe
 | Social | Social Media Image Size Guide (local table, as of 2026), Follower Growth Projector (projection, not a prediction) |
 | Security | Phishing Red-Flag Checker (heuristics — guidance, not a verdict), Breach-Response Checklist (printable) |
 | Media | Audio Loop Maker (playback only), Subtitle File (SRT) Viewer (time-ordered, searchable) |
+
+## Batch 8 — 24 more tools (192 total)
+
+| Category | New tools |
+|---|---|
+| Images | Image Colour Picker (click a pixel → HEX/RGB/HSL), Image Format Info (dimensions, MIME, bit depth, colour type from header) |
+| PDF | PDF Annotation Counter (counts by type + per page), PDF Word Cloud (top 30 words from text layer, ranked bars) |
+| Data | Data Sorter (JSON array by any field), CSV Column Extractor (keep/drop columns → new CSV) |
+| Developer | HTML Minifier (safe subset — see limits), TOML to JSON (subset: tables, key=value, arrays — see limits) |
+| Text | Word Scrambler (keep first/last letters or full shuffle), Speech to Text (browser-native, Chrome/Edge — see limits) |
+| Design | CSS Filter Generator (visual builder + CSS), CSS Variable Generator (design tokens → :root CSS) |
+| Files | File Size Formatter (human sizes + totals), File Last-Modified Sorter (newest/oldest first) |
+| Utilities | Coin Flip (crypto random + history), Random Name Generator (local lists of computing pioneers) |
+| Business | Unit Price Calculator (price per 100 g/ml/unit, compare two products), Subscription Cost Tracker (monthly → yearly, localStorage) |
+| Social | Platform Comparison Table (limits/sizes/video lengths, local table as of 2026), Social Media Audit Checklist (per-platform, saved in browser) |
+| Security | Data Leak Self-Assessment (8 questions → exposure score, guidance only), Privacy Settings Checklist (per-service toggles, saved in browser) |
+| Media | Audio Bitrate / Format Info (duration + estimated bitrate), Video Resolution Sorter (highest/lowest first) |
+
+## Batch 9 — 24 more tools (216 total)
+
+| Category | New tools |
+|---|---|
+| Images | Image Tile Splitter (grid of tiles → ZIP), Image Average Colour (HEX/RGB/HSL + lightness) |
+| PDF | PDF Info & Page Counter (pages, sizes, title/author/creator), PDF to Images (every page → PNG, ZIP) |
+| Data | JSON to TSV, CSV to XML (elements only) |
+| Developer | JWT Generator (HS256, signed in the browser), XML Formatter (pretty-print + well-formedness check) |
+| Text | Morse Code Translator (text ↔ Morse), Text Cleaner (whitespace, blank + duplicate lines) |
+| Design | Gradient Text Generator (live preview + CSS), CSS Clip-Path Generator (circle/ellipse/polygons + CSS) |
+| Files | File Type Counter (by extension, with sizes), File Name Sorter (natural sort: file2 before file10) |
+| Utilities | Percentage Calculator (X% of Y, Y as % of X, % change), Work Hours Calculator (day + week totals) |
+| Business | Pay Rise Calculator (%, monthly + yearly), ROI Calculator (ROI % + annualised) |
+| Social | Hashtag Generator (template-based, not AI), Social Post Idea Generator (template-based, not AI) |
+| Security | File Encryptor / Decryptor (AES-256-GCM + PBKDF2), Random PIN Generator (crypto random, 4/6/8 digits) |
+| Media | Audio Reverser (reverse → WAV), Audio Merger (join files in order → WAV) |
 
 ## License
 

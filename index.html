@@ -9,14 +9,9 @@
 <meta name="theme-color" content="#4f46e5">
 <title>Utilix — Everyday tools, on your device</title>
 <link rel="stylesheet" href="assets/css/main.css">
-<!-- Optional CDN libraries, used only by the tools that need them (PDF, ZIP, QR).
-     Everything else is pure browser APIs. If offline, those tools show a clear message. -->
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>if (window.pdfjsLib) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<!-- STARTER: no CDN libraries yet. When a tool needs one (e.g. pdf-lib for PDF tools,
+     JSZip for ZIP tools, qrcode for QR tools), add its <script> tag here, above </head>,
+     and add the same library name to README.md under "CDN libraries". -->
 </head>
 <body>
 <header class="topbar"><div class="wrap topbar-in">

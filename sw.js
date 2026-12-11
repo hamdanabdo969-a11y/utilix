@@ -1,7 +1,7 @@
-/* Utilix service worker — installable + offline.
+/* Utilix STARTER service worker — installable + offline.
    Navigation + .js + .css + .html: NETWORK FIRST, cache as fallback (a deploy reaches users next visit).
    Images / fonts / manifest: stale-while-revalidate. CDN libraries: stale-while-revalidate. */
-var CACHE_VERSION = "utilix-v2";
+var CACHE_VERSION = "utilix-starter-v1";
 var CORE = ["./", "index.html", "manifest.webmanifest", "assets/css/main.css",
   "assets/js/config.js", "assets/js/i18n.js", "assets/js/data.js", "assets/js/shared.js", "assets/js/tools-shared.js",
   "assets/js/tools/images.js", "assets/js/tools/pdf.js", "assets/js/tools/data.js", "assets/js/tools/developer.js",

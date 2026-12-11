@@ -570,3 +570,147 @@
     }));
   });
 })();
+
+/* Batch 8 — Utilities: coin flip + random name generator. */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): flip a coin with an injected random source. */
+  function b8Flip(rnd) { return rnd() < 0.5 ? "Heads" : "Tails"; }
+  /* Pure helper (also unit-tested): pick one item with an injected random source. */
+  function b8Pick(arr, rnd) { return arr[Math.floor(rnd() * arr.length)]; }
+  function cryptoRnd() { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+  registerTool("coin-flip", function (box) {
+    var heads = 0, tails = 0, history = [];
+    var big = window.TK.el("p", "note", "Press Flip to toss the coin.");
+    big.style.fontSize = "28px"; big.style.fontWeight = "700";
+    box.appendChild(big);
+    var counts = window.TK.el("p", "note", "Heads: 0 · Tails: 0 · Flips: 0"); box.appendChild(counts);
+    var hist = window.TK.el("p", "note", ""); box.appendChild(hist);
+    box.appendChild(window.TK.note("A real coin is 50/50; this one is too — it uses crypto.getRandomValues(), not Math.random(). Streaks happen: 5 heads in a row is still a fair coin."));
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("🪙 Flip the coin", "btn-primary", function () {
+      var r = b8Flip(cryptoRnd);
+      if (r === "Heads") heads++; else tails++;
+      history.unshift(r); history = history.slice(0, 20);
+      big.textContent = (r === "Heads" ? "◐ Heads" : "◑ Tails") + "!";
+      counts.textContent = "Heads: " + heads + " · Tails: " + tails + " · Flips: " + (heads + tails);
+      hist.textContent = "Recent: " + history.join(" · ");
+    }));
+    row.appendChild(window.TK.button("Reset", "", function () {
+      heads = 0; tails = 0; history = [];
+      big.textContent = "Press Flip to toss the coin.";
+      counts.textContent = "Heads: 0 · Tails: 0 · Flips: 0"; hist.textContent = "";
+    }));
+    box.appendChild(row);
+  });
+  var B8_FIRST = ["Ada", "Alan", "Grace", "Linus", "Marie", "Nikola", "Katherine", "Tim", "Radia", "Edsger", "Barbara", "Donald", "Sophie", "Charles", "Dorothy", "John", "Margaret", "Claude", "Hedy", "Vint", "Joan", "Ken", "Frances", "Dennis", "Lynn", "Guido", "Yukihiro", "Bjarne", "Anders", "Rasmus"];
+  var B8_LAST = ["Lovelace", "Turing", "Hopper", "Torvalds", "Curie", "Tesla", "Johnson", "Berners-Lee", "Perlman", "Dijkstra", "Liskov", "Knuth", "Wilson", "Babbage", "Vaughan", "von Neumann", "Hamilton", "Shannon", "Lamarr", "Cerf", "Clarke", "Thompson", "Allen", "Ritchie", "Conway", "van Rossum", "Matsumoto", "Stroustrup", "Hejlsberg", "Lerdorf"];
+  registerTool("random-name-generator", function (box) {
+    var count = window.TK.input("number", "How many", 5); count.min = 1; count.max = 20;
+    box.appendChild(window.TK.field("How many names", count));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Names come from a local list of computing pioneers — good for placeholders, test data and mockups. They are real historical names, not invented people: do not present them as real users."));
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Generate", "btn-primary", function () {
+      var n = Math.max(1, Math.min(20, parseInt(count.value, 10) || 5));
+      var names = [];
+      for (var i = 0; i < n; i++) names.push(b8Pick(B8_FIRST, cryptoRnd) + " " + b8Pick(B8_LAST, cryptoRnd));
+      out.innerHTML = "<ol>" + names.map(function (nm) { return "<li>" + window.TK.escapeHtml(nm) + "</li>"; }).join("") + "</ol>";
+      out.hidden = false;
+      row._names = names;
+    }));
+    row.appendChild(window.TK.button(window.t("copy"), "", function () {
+      if (row._names) window.TK.copyText(row._names.join("\n"));
+      else window.TK.toast("Generate names first.");
+    }));
+    box.appendChild(row);
+  });
+})();
+
+/* Batch 9 — Utilities: percentage calculator + work hours calculator (fully client-side). */
+"use strict";
+(function () {
+  function b9Num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+  function b9Fmt(n) { return Math.round(n * 100) / 100; }
+  registerTool("percentage-calculator", function (box) {
+    function calcRow(label, inputs, fn) {
+      var wrap = window.TK.el("div", "result"); wrap.hidden = false;
+      wrap.appendChild(window.TK.el("b", "", label));
+      var g = window.TK.el("div", "row2");
+      inputs.forEach(function (cfg) {
+        var inp = window.TK.input("number", cfg.ph, cfg.val || ""); inp.step = "any";
+        g.appendChild(window.TK.field(cfg.label, inp)); cfg.el = inp;
+      });
+      wrap.appendChild(g);
+      var res = window.TK.el("p", "note", "—"); wrap.appendChild(res);
+      function run() {
+        var vals = inputs.map(function (c) { return b9Num(c.el.value); });
+        res.textContent = fn(vals);
+      }
+      inputs.forEach(function (c) { c.el.addEventListener("input", run); });
+      box.appendChild(wrap);
+      return run;
+    }
+    var r1 = calcRow("What is X% of Y?", [
+      { label: "X (%)", ph: "e.g. 15" }, { label: "Y", ph: "e.g. 200" }
+    ], function (v) {
+      if (v[0] == null || v[1] == null) return "Enter both numbers.";
+      return v[0] + "% of " + v[1] + " = " + b9Fmt(v[0] / 100 * v[1]);
+    });
+    var r2 = calcRow("Y is what % of X?", [
+      { label: "Y (part)", ph: "e.g. 30" }, { label: "X (whole)", ph: "e.g. 200" }
+    ], function (v) {
+      if (v[0] == null || v[1] == null) return "Enter both numbers.";
+      if (v[1] === 0) return "The whole cannot be zero.";
+      return v[0] + " is " + b9Fmt(v[0] / v[1] * 100) + "% of " + v[1] + ".";
+    });
+    var r3 = calcRow("Percentage change (from → to)", [
+      { label: "From", ph: "e.g. 80" }, { label: "To", ph: "e.g. 100" }
+    ], function (v) {
+      if (v[0] == null || v[1] == null) return "Enter both numbers.";
+      if (v[0] === 0) return "Cannot compute a percentage change from zero.";
+      var p = (v[1] - v[0]) / Math.abs(v[0]) * 100;
+      return "Change: " + (p >= 0 ? "+" : "") + b9Fmt(p) + "% (" + (p >= 0 ? "increase" : "decrease") + " of " + b9Fmt(Math.abs(v[1] - v[0])) + ").";
+    });
+    box.appendChild(window.TK.note("Plain arithmetic — no rounding tricks: results are shown to two decimals. A percentage change from zero has no meaningful answer, so the tool says so instead of inventing one."));
+    [r1, r2, r3].forEach(function (r) { r(); });
+  });
+  registerTool("work-hours-calculator", function (box) {
+    var start = window.TK.input("time", null, "09:00");
+    var end = window.TK.input("time", null, "17:00");
+    var brk = window.TK.input("number", "Break (minutes)", "60"); brk.min = 0;
+    var g = window.TK.el("div", "row3");
+    g.appendChild(window.TK.field("Start", start));
+    g.appendChild(window.TK.field("End", end));
+    g.appendChild(window.TK.field("Break (minutes)", brk));
+    box.appendChild(g);
+    var days = window.TK.input("number", "Same schedule, days per week", "5"); days.min = 1; days.max = 7;
+    var target = window.TK.input("number", "Target hours per week", "40"); target.min = 0; target.step = "any";
+    var g2 = window.TK.el("div", "row2");
+    g2.appendChild(window.TK.field("Days per week", days));
+    g2.appendChild(window.TK.field("Target hours / week", target));
+    box.appendChild(g2);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("An end time earlier than the start is read as crossing midnight (night shift). This is simple time maths — it knows nothing about holidays, overtime law or paid vs unpaid breaks."));
+    function toMin(t) { var p = String(t || "").split(":"); if (p.length < 2) return null; var h = parseInt(p[0], 10), m = parseInt(p[1], 10); return isNaN(h) || isNaN(m) ? null : h * 60 + m; }
+    function fmtH(mins) { var h = Math.floor(mins / 60), m = Math.round(mins % 60); return h + " h " + (m < 10 ? "0" : "") + m + " min"; }
+    function calc() {
+      var s = toMin(start.value), e = toMin(end.value), b = b9Num(brk.value);
+      var d = parseInt(days.value, 10), t = b9Num(target.value);
+      if (s == null || e == null) { out.hidden = true; return; }
+      if (e <= s) e += 24 * 60;
+      var dayMin = Math.max(0, (e - s) - (b || 0));
+      var weekMin = dayMin * (isNaN(d) ? 0 : d);
+      var diff = weekMin - (t == null ? 0 : t * 60);
+      out.innerHTML = "<table>" +
+        "<tr><th>Shift length</th><td>" + fmtH(e - s) + "</td></tr>" +
+        "<tr><th>Break</th><td>" + fmtH(b || 0) + "</td></tr>" +
+        "<tr><th>Worked per day</th><td><b>" + fmtH(dayMin) + "</b></td></tr>" +
+        "<tr><th>Worked per week (" + (isNaN(d) ? "?" : d) + " day(s))</th><td><b>" + fmtH(weekMin) + "</b></td></tr>" +
+        "<tr><th>vs target</th><td>" + (t == null ? "—" : (diff === 0 ? "Exactly on target." : (diff > 0 ? "+" + fmtH(diff) + " over target." : fmtH(-diff) + " under target."))) + "</td></tr></table>";
+      out.hidden = false;
+    }
+    [start, end, brk, days, target].forEach(function (e) { e.addEventListener("input", calc); });
+    calc();
+  });
+})();

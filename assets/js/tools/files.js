@@ -526,3 +526,168 @@
     });
   });
 })();
+
+/* Batch 8 — Files: human size formatter + last-modified sorter. */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): bytes → human-readable size. */
+  function b8FormatBytes(n) {
+    if (n < 0) return "0 B";
+    if (n < 1024) return n + " B";
+    var units = ["KB", "MB", "GB", "TB"], v = n, i = -1;
+    do { v /= 1024; i++; } while (v >= 1024 && i < units.length - 1);
+    return (Math.round(v * 100) / 100) + " " + units[i];
+  }
+  function fileTable(files, cols) {
+    var rows = files.map(function (f) {
+      return "<tr>" + cols.map(function (c) { return "<td>" + c(f) + "</td>"; }).join("") + "</tr>";
+    }).join("");
+    return rows;
+  }
+  registerTool("file-size-formatter", function (box) {
+    var info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("", true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Sizes are decimal-friendly binary units (1 KB = 1024 B) — the same convention your operating system uses. Nothing is uploaded; the list is built from the files you pick."));
+    inp.addEventListener("change", function () {
+      var files = Array.from(inp.files || []);
+      if (!files.length) return;
+      var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+      var rows = fileTable(files, [
+        function (f) { return window.TK.escapeHtml(f.name); },
+        function (f) { return f.size.toLocaleString() + " B"; },
+        function (f) { return "<b>" + b8FormatBytes(f.size) + "</b>"; },
+        function (f) { return window.TK.escapeHtml(f.type || "(no type reported)"); }
+      ]);
+      out.innerHTML = "<p><b>" + files.length + " file(s)</b> — total " + b8FormatBytes(total) + " (" + total.toLocaleString() + " B).</p>" +
+        "<table><tr><th>File</th><th>Exact bytes</th><th>Human size</th><th>Type</th></tr>" + rows + "</table>";
+      out.hidden = false;
+      info.textContent = files.length + " file(s) — total " + b8FormatBytes(total) + ".";
+    });
+  });
+  registerTool("file-modified-sorter", function (box) {
+    var info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("", true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var dir = document.createElement("select"); dir.className = "input";
+    [["desc", "Newest first"], ["asc", "Oldest first"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; dir.appendChild(o); });
+    box.appendChild(window.TK.field("Order", dir));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Dates come from the files themselves (last-modified time). A file copied from elsewhere keeps its original date, so a “new” copy can sort as old — that is the file's own timestamp, not a mistake."));
+    var files = [];
+    function draw() {
+      if (!files.length) { out.hidden = true; return; }
+      var sorted = files.slice().sort(function (a, b) { return dir.value === "desc" ? b.lastModified - a.lastModified : a.lastModified - b.lastModified; });
+      var rows = fileTable(sorted, [
+        function (f) { return window.TK.escapeHtml(f.name); },
+        function (f) { return new Date(f.lastModified).toLocaleString(); },
+        function (f) { return b8FormatBytes(f.size); }
+      ]);
+      out.innerHTML = "<p><b>" + files.length + " file(s)</b>, " + (dir.value === "desc" ? "newest first" : "oldest first") + ".</p>" +
+        "<table><tr><th>File</th><th>Last modified</th><th>Size</th></tr>" + rows + "</table>";
+      out.hidden = false;
+    }
+    dir.addEventListener("change", draw);
+    inp.addEventListener("change", function () {
+      files = Array.from(inp.files || []);
+      info.textContent = files.length + " file(s) loaded.";
+      draw();
+    });
+  });
+})();
+
+/* Batch 9 — Files: file type counter + natural file-name sorter (fully client-side). */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): split a string into digit / non-digit chunks for natural sort. */
+  function b9NaturalChunks(s) {
+    var chunks = [], cur = "", isDigit = null;
+    for (var i = 0; i < s.length; i++) {
+      var d = s[i] >= "0" && s[i] <= "9";
+      if (isDigit === null) { isDigit = d; cur = s[i]; }
+      else if (d === isDigit) cur += s[i];
+      else { chunks.push({ t: cur, n: isDigit }); cur = s[i]; isDigit = d; }
+    }
+    if (cur) chunks.push({ t: cur, n: isDigit });
+    return chunks;
+  }
+  /* Pure helper (also unit-tested): natural comparison — file2 sorts before file10. */
+  function b9NaturalCompare(a, b) {
+    var ca = b9NaturalChunks(a), cb = b9NaturalChunks(b);
+    for (var i = 0; i < Math.max(ca.length, cb.length); i++) {
+      if (!ca[i]) return -1;
+      if (!cb[i]) return 1;
+      if (ca[i].n && cb[i].n) {
+        var diff = parseInt(ca[i].t, 10) - parseInt(cb[i].t, 10);
+        if (diff) return diff;
+        if (ca[i].t.length !== cb[i].t.length) return ca[i].t.length - cb[i].t.length;
+      } else if (ca[i].t !== cb[i].t) return ca[i].t < cb[i].t ? -1 : 1;
+    }
+    return 0;
+  }
+  registerTool("file-type-counter", function (box) {
+    var files = [], info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput(null, true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Extensions are read from the file name only, lower-cased — a renamed file keeps its name's extension. Contents are never read, and nothing leaves your device."));
+    inp.addEventListener("change", function () {
+      files = Array.from(inp.files);
+      if (!files.length) { out.hidden = true; info.textContent = ""; return; }
+      var groups = {};
+      files.forEach(function (f) {
+        var m = f.name.match(/\.([^.]+)$/);
+        var ext = m ? m[1].toLowerCase() : "(no extension)";
+        groups[ext] = groups[ext] || { count: 0, size: 0 };
+        groups[ext].count++; groups[ext].size += f.size;
+      });
+      var total = files.length, totalSize = files.reduce(function (a, f) { return a + f.size; }, 0);
+      var keys = Object.keys(groups).sort(function (a, b) { return groups[b].count - groups[a].count; });
+      var rows = "<tr><th>Extension</th><th>Files</th><th>Share</th><th>Total size</th></tr>";
+      keys.forEach(function (k) {
+        rows += "<tr><td>." + window.TK.escapeHtml(k) + "</td><td>" + groups[k].count + "</td><td>" + Math.round(groups[k].count / total * 100) + "%</td><td>" + window.TK.fmtBytes(groups[k].size) + "</td></tr>";
+      });
+      rows += "<tr><td><b>Total</b></td><td><b>" + total + "</b></td><td><b>100%</b></td><td><b>" + window.TK.fmtBytes(totalSize) + "</b></td></tr>";
+      out.innerHTML = "<table>" + rows + "</table>";
+      out.hidden = false;
+      info.textContent = total + " file(s), " + keys.length + " type(s).";
+    });
+  });
+  registerTool("file-natural-sorter", function (box) {
+    var files = [], info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput(null, true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var dir = document.createElement("select"); dir.className = "input";
+    [["asc", "A → Z (natural)"], ["desc", "Z → A (natural)"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; dir.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Order", dir));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Natural sort splits names into text and number runs, so file2 comes before file10 and chapter9 before chapter10. Sorting is by name only — file contents and dates are ignored, and no files are renamed or moved."));
+    function render() {
+      if (!files.length) { out.hidden = true; return; }
+      var names = files.map(function (f) { return f.name; });
+      names.sort(function (a, b) { var c = b9NaturalCompare(a, b); return dir.value === "desc" ? -c : c; });
+      out.innerHTML = "<ol>" + names.map(function (n) { return "<li>" + window.TK.escapeHtml(n) + "</li>"; }).join("") + "</ol>";
+      out.hidden = false;
+      info.textContent = names.length + " file(s) sorted.";
+    }
+    inp.addEventListener("change", function () { files = Array.from(inp.files); render(); });
+    dir.addEventListener("change", render);
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Copy list", "", function () {
+      if (!files.length) return window.TK.toast(window.t("needFile"));
+      var names = files.map(function (f) { return f.name; });
+      names.sort(function (a, b) { var c = b9NaturalCompare(a, b); return dir.value === "desc" ? -c : c; });
+      window.TK.copyText(names.join("\n"));
+    }));
+    row.appendChild(window.TK.button(window.t("download") + " .txt", "", function () {
+      if (!files.length) return window.TK.toast(window.t("needFile"));
+      var names = files.map(function (f) { return f.name; });
+      names.sort(function (a, b) { var c = b9NaturalCompare(a, b); return dir.value === "desc" ? -c : c; });
+      window.TK.downloadText(names.join("\n"), "sorted-files.txt", "text/plain;charset=utf-8");
+    }));
+    box.appendChild(row);
+  });
+})();

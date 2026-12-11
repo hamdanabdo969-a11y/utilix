@@ -553,3 +553,190 @@
     });
   });
 })();
+
+/* Batch 8 — PDF: annotation counter + word cloud (pdf.js text layer). */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): tally annotation subtypes. */
+  function b8CountAnnotations(anns) {
+    var counts = {};
+    anns.forEach(function (a) {
+      var s = a.subtype || "Unknown";
+      counts[s] = (counts[s] || 0) + 1;
+    });
+    return counts;
+  }
+  /* Pure helper (also unit-tested): most frequent words in a text. */
+  function b8TopWords(text, limit) {
+    var stop = { the: 1, and: 1, of: 1, to: 1, a: 1, in: 1, is: 1, it: 1, that: 1, for: 1, on: 1, with: 1, as: 1, are: 1, was: 1, be: 1, by: 1, this: 1, at: 1, from: 1, or: 1, an: 1, not: 1, but: 1, have: 1, has: 1, had: 1, we: 1, you: 1, they: 1, he: 1, she: 1, his: 1, her: 1, their: 1, our: 1, your: 1, its: 1, if: 1, so: 1, do: 1, does: 1, can: 1, will: 1, all: 1, more: 1, one: 1, no: 1, than: 1, which: 1, when: 1, what: 1, there: 1, use: 1, used: 1, using: 1 };
+    var counts = {};
+    text.toLowerCase().split(/[^\p{L}\p{N}]+/u).forEach(function (w) {
+      if (w.length < 3 || stop[w]) return;
+      counts[w] = (counts[w] || 0) + 1;
+    });
+    return Object.keys(counts).map(function (w) { return { word: w, count: counts[w] }; })
+      .sort(function (a, b) { return b.count - a.count || (a.word < b.word ? -1 : 1); })
+      .slice(0, limit || 30);
+  }
+  function needPdfJs(box) {
+    if (window.pdfjsLib) return true;
+    box.appendChild(window.TK.note("This tool needs the pdf.js library from the CDN (internet). It did not load — check your connection and reload."));
+    return false;
+  }
+  registerTool("pdf-annotation-counter", function (box) {
+    if (!needPdfJs(box)) return;
+    var file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("application/pdf", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Counts real PDF annotations: links, highlights, underlines, comments, stamps, form widgets and more. A PDF with no annotations at all is normal — most PDFs have none."));
+    inp.addEventListener("change", async function () {
+      file = inp.files[0]; if (!file) return;
+      info.textContent = "Reading " + file.name + " …";
+      try {
+        var doc = await window.pdfjsLib.getDocument({ data: await window.TK.readFileAsArrayBuffer(file) }).promise;
+        var total = {}, perPage = [], grand = 0;
+        for (var p = 1; p <= doc.numPages; p++) {
+          var anns = await (await doc.getPage(p)).getAnnotations();
+          var c = b8CountAnnotations(anns);
+          var n = anns.length; grand += n;
+          perPage.push({ page: p, count: n, counts: c });
+          Object.keys(c).forEach(function (k) { total[k] = (total[k] || 0) + c[k]; });
+        }
+        var rows = Object.keys(total).sort(function (a, b) { return total[b] - total[a]; }).map(function (k) {
+          return "<tr><td>" + window.TK.escapeHtml(k) + "</td><td>" + total[k] + "</td></tr>";
+        }).join("");
+        var pageRows = perPage.filter(function (x) { return x.count > 0; }).map(function (x) {
+          return "<tr><td>" + x.page + "</td><td>" + x.count + "</td><td>" + window.TK.escapeHtml(Object.keys(x.counts).join(", ")) + "</td></tr>";
+        }).join("");
+        out.innerHTML = "<p><b>" + grand + " annotation(s)</b> in " + doc.numPages + " page(s).</p>" +
+          (grand ? "<table><tr><th>Type</th><th>Count</th></tr>" + rows + "</table>" +
+            (pageRows ? "<table><tr><th>Page</th><th>Count</th><th>Types on this page</th></tr>" + pageRows + "</table>" : "")
+            : "<p class='note'>This PDF has no annotations.</p>");
+        out.hidden = false; info.textContent = file.name + " — " + grand + " annotation(s).";
+      } catch (e) { info.textContent = "Could not read this PDF: " + e.message; }
+    });
+  });
+  registerTool("pdf-word-cloud", function (box) {
+    if (!needPdfJs(box)) return;
+    var file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("application/pdf", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("An approximation: it counts words from the PDF's text layer only (scanned pages have no text layer), drops common English stop-words and words shorter than 3 letters, and shows the 30 most frequent. Frequencies are exact counts — the “cloud” is a ranked bar list, not a picture."));
+    inp.addEventListener("change", async function () {
+      file = inp.files[0]; if (!file) return;
+      info.textContent = "Reading " + file.name + " …";
+      try {
+        var doc = await window.pdfjsLib.getDocument({ data: await window.TK.readFileAsArrayBuffer(file) }).promise;
+        var all = "";
+        for (var p = 1; p <= doc.numPages; p++) {
+          all += " " + (await (await doc.getPage(p)).getTextContent()).items.map(function (it) { return it.str; }).join(" ");
+        }
+        var top = b8TopWords(all, 30);
+        if (!top.length) { out.innerHTML = "<p class='note'>No words found in this PDF's text layer (scanned pages have no text).</p>"; out.hidden = false; return; }
+        var max = top[0].count;
+        var rows = top.map(function (w, i) {
+          return "<tr><td>" + (i + 1) + "</td><td><b>" + window.TK.escapeHtml(w.word) + "</b></td><td>" + w.count + "</td><td style='min-width:120px'><div class='meter'><i style='width:" + Math.round(w.count / max * 100) + "%'></i></div></td></tr>";
+        }).join("");
+        out.innerHTML = "<p><b>" + top.length + " most frequent words</b> in " + doc.numPages + " page(s).</p><table><tr><th>#</th><th>Word</th><th>Count</th><th></th></tr>" + rows + "</table>";
+        out.hidden = false; info.textContent = file.name + " — " + top.length + " words listed.";
+      } catch (e) { info.textContent = "Could not read this PDF: " + e.message; }
+    });
+  });
+})();
+
+/* Batch 9 — PDF: document info + render pages to PNG (pdf-lib / pdf.js CDN). */
+"use strict";
+(function () {
+  function b9Need(box, lib) {
+    if (lib === "pdflib" && window.PDFLib) return true;
+    if (lib === "pdfjs" && window.pdfjsLib) return true;
+    if (lib === "zip" && window.JSZip) return true;
+    box.appendChild(window.TK.note("This tool needs the " + lib + " library from the CDN (internet). It did not load — check your connection and reload."));
+    return false;
+  }
+  function b9PtToMm(pt) { return (pt * 25.4 / 72).toFixed(1); }
+  registerTool("pdf-info", function (box) {
+    if (!b9Need(box, "pdflib")) return;
+    var file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("application/pdf", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Metadata is whatever the file itself stores — an empty field means the file never recorded it, not that the tool missed it. Page sizes are the stored page boxes, before any rotation is applied."));
+    inp.addEventListener("change", async function () {
+      file = inp.files[0]; if (!file) return;
+      info.textContent = "Reading " + file.name + " …";
+      try {
+        var src = await window.PDFLib.PDFDocument.load(await window.TK.readFileAsArrayBuffer(file));
+        var n = src.getPageCount(), sizes = {}, rows = "";
+        for (var i = 0; i < n; i++) {
+          var p = src.getPage(i), key = Math.round(p.getWidth()) + " × " + Math.round(p.getHeight()) + " pt";
+          sizes[key] = (sizes[key] || 0) + 1;
+        }
+        var sizeText = Object.keys(sizes).map(function (k) {
+          var wh = k.split(" × "); return wh[0] + " × " + wh[1] + " pt (" + b9PtToMm(parseFloat(wh[0])) + " × " + b9PtToMm(parseFloat(wh[1])) + " mm) — " + sizes[k] + " page(s)";
+        }).join("<br>");
+        function meta(label, v) { return "<tr><th>" + label + "</th><td>" + (v ? window.TK.escapeHtml(String(v)) : "<span class='note'>(not stored in this file)</span>") + "</td></tr>"; }
+        rows += "<tr><th>File</th><td>" + window.TK.escapeHtml(file.name) + " (" + window.TK.fmtBytes(file.size) + ")</td></tr>";
+        rows += "<tr><th>Pages</th><td><b>" + n + "</b></td></tr>";
+        rows += "<tr><th>Page size(s)</th><td>" + sizeText + "</td></tr>";
+        rows += meta("Title", src.getTitle());
+        rows += meta("Author", src.getAuthor());
+        rows += meta("Subject", src.getSubject());
+        rows += meta("Keywords", src.getKeywords());
+        rows += meta("Creator", src.getCreator());
+        rows += meta("Producer", src.getProducer());
+        var cd = src.getCreationDate(), md = src.getModificationDate();
+        rows += meta("Created", cd ? cd.toLocaleString() : null);
+        rows += meta("Modified", md ? md.toLocaleString() : null);
+        out.innerHTML = "<table>" + rows + "</table>";
+        out.hidden = false; info.textContent = file.name + " — done.";
+      } catch (e) { info.textContent = "Could not read this PDF: " + e.message; }
+    });
+  });
+  registerTool("pdf-to-images", function (box) {
+    if (!b9Need(box, "pdfjs")) return;
+    if (!b9Need(box, "zip")) return;
+    var file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("application/pdf", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var scaleSel = document.createElement("select"); scaleSel.className = "input";
+    [["1", "1× (~72 DPI)"], ["2", "2× (~144 DPI)"], ["3", "3× (~216 DPI)"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; if (o[0] === "2") el.selected = true; scaleSel.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Render scale", scaleSel));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Each page is rendered as a PNG image at the scale you pick — the text layer is lost, because a PNG is a picture, not text. Scanned PDFs render fine, since this is visual rendering, not text extraction. Very large PDFs take a while and use a lot of memory."));
+    inp.addEventListener("change", async function () {
+      file = inp.files[0]; if (!file) return;
+      info.textContent = "Reading " + file.name + " …";
+      try {
+        var doc = await window.pdfjsLib.getDocument({ data: await window.TK.readFileAsArrayBuffer(file) }).promise;
+        info.textContent = file.name + " — " + doc.numPages + " page(s). Pick a scale, then render.";
+        out.innerHTML = "<p><b>" + doc.numPages + " page(s)</b> ready to render.</p>"; out.hidden = false;
+        out._doc = doc;
+      } catch (e) { info.textContent = "Could not read this PDF: " + e.message; }
+    });
+    box.appendChild(window.TK.button("Render all pages & download ZIP", "btn-primary", async function () {
+      if (!file || !out._doc) return window.TK.toast(window.t("needFile"));
+      var doc = out._doc, scale = parseFloat(scaleSel.value) || 2;
+      var zip = new window.JSZip(), base = file.name.replace(/\.pdf$/i, "");
+      info.textContent = "Rendering 0 / " + doc.numPages + " …";
+      try {
+        for (var i = 1; i <= doc.numPages; i++) {
+          var page = await doc.getPage(i);
+          var vp = page.getViewport({ scale: scale });
+          var cv = document.createElement("canvas"); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+          await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+          var blob = await window.TK.canvasToBlob(cv, "image/png");
+          zip.file(base + "-page-" + String(i).padStart(3, "0") + ".png", blob);
+          info.textContent = "Rendering " + i + " / " + doc.numPages + " …";
+        }
+        var zipBlob = await zip.generateAsync({ type: "blob" });
+        window.TK.downloadBlob(zipBlob, base + "-pages.zip");
+        info.textContent = "Done — " + doc.numPages + " PNG(s) downloaded as " + base + "-pages.zip.";
+      } catch (e) { info.textContent = "Rendering failed: " + e.message; }
+    }));
+  });
+})();

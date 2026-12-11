@@ -701,3 +701,102 @@
     });
   });
 })();
+
+/* Batch 9 — Images: tile splitter + average colour (fully client-side). */
+"use strict";
+(function () {
+  registerTool("image-tile-splitter", function (box) {
+    if (!window.JSZip) { box.appendChild(window.TK.note("This tool needs the JSZip library from the CDN (internet) to build the ZIP download. It did not load — check your connection and reload.")); return; }
+    var img = null, file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("image/*", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var cols = window.TK.input("number", "Columns", "2"); cols.min = 1; cols.max = 8;
+    var rows = window.TK.input("number", "Rows", "2"); rows.min = 1; rows.max = 8;
+    var g = window.TK.el("div", "row2");
+    g.appendChild(window.TK.field("Columns", cols)); g.appendChild(window.TK.field("Rows", rows)); box.appendChild(g);
+    var fmt = document.createElement("select"); fmt.className = "input";
+    ["png", "jpeg"].forEach(function (f) { var o = document.createElement("option"); o.value = f; o.textContent = f.toUpperCase(); fmt.appendChild(o); });
+    box.appendChild(window.TK.field("Tile format", fmt));
+    var cv = document.createElement("canvas"); cv.className = "preview"; box.appendChild(cv);
+    box.appendChild(window.TK.note("The image is cut into equal tiles (columns × rows). If the pixels do not divide evenly, the last column and row take the leftover pixels. Tiles keep the original pixels at full resolution and download together as one ZIP."));
+    function draw() {
+      if (!img) return;
+      var c = Math.max(1, Math.min(8, parseInt(cols.value, 10) || 2));
+      var r = Math.max(1, Math.min(8, parseInt(rows.value, 10) || 2));
+      var scale = Math.min(1, 900 / Math.max(img.width, img.height));
+      cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+      var ctx = cv.getContext("2d"); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      ctx.strokeStyle = "#4f46e5"; ctx.lineWidth = 2;
+      for (var i = 1; i < c; i++) { ctx.beginPath(); ctx.moveTo(cv.width * i / c, 0); ctx.lineTo(cv.width * i / c, cv.height); ctx.stroke(); }
+      for (var j = 1; j < r; j++) { ctx.beginPath(); ctx.moveTo(0, cv.height * j / r); ctx.lineTo(cv.width, cv.height * j / r); ctx.stroke(); }
+      info.textContent = file.name + " — " + img.width + "×" + img.height + " px → " + (c * r) + " tiles of about " + Math.round(img.width / c) + "×" + Math.round(img.height / r) + " px.";
+    }
+    inp.addEventListener("change", function () {
+      file = inp.files[0]; if (!file) return;
+      window.TK.loadImage(file).then(function (im) { img = im; draw(); });
+    });
+    [cols, rows].forEach(function (e) { e.addEventListener("input", draw); });
+    box.appendChild(window.TK.button("Split & download ZIP", "btn-primary", async function () {
+      if (!img) return window.TK.toast(window.t("needFile"));
+      var c = Math.max(1, Math.min(8, parseInt(cols.value, 10) || 2));
+      var r = Math.max(1, Math.min(8, parseInt(rows.value, 10) || 2));
+      var type = fmt.value === "jpeg" ? "image/jpeg" : "image/png";
+      var ext = fmt.value === "jpeg" ? "jpg" : "png";
+      var zip = new window.JSZip();
+      var base = file.name.replace(/\.[^.]+$/, "");
+      var jobs = [];
+      for (var j = 0; j < r; j++) for (var i = 0; i < c; i++) {
+        (function (i, j) {
+          var x0 = Math.floor(img.width * i / c), x1 = Math.floor(img.width * (i + 1) / c);
+          var y0 = Math.floor(img.height * j / r), y1 = Math.floor(img.height * (j + 1) / r);
+          var t = document.createElement("canvas"); t.width = x1 - x0; t.height = y1 - y0;
+          t.getContext("2d").drawImage(img, x0, y0, t.width, t.height, 0, 0, t.width, t.height);
+          jobs.push(window.TK.canvasToBlob(t, type, 0.92).then(function (b) {
+            zip.file(base + "-tile-" + (j + 1) + "x" + (i + 1) + "." + ext, b);
+          }));
+        })(i, j);
+      }
+      info.textContent = "Cutting " + (c * r) + " tiles…";
+      await Promise.all(jobs);
+      var blob = await zip.generateAsync({ type: "blob" });
+      window.TK.downloadBlob(blob, base + "-tiles.zip");
+      info.textContent = "Done — " + (c * r) + " tiles downloaded as " + base + "-tiles.zip.";
+    }));
+  });
+  registerTool("image-average-color", function (box) {
+    var img = null, file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("image/*", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("The average is computed from a downscaled copy (longest side 200 px) — the average of the sampled pixels, which is very close to the true average. Transparent pixels are blended over white."));
+    inp.addEventListener("change", async function () {
+      file = inp.files[0]; if (!file) return;
+      info.textContent = "Reading " + file.name + " …";
+      try {
+        img = await window.TK.loadImage(file);
+        var scale = Math.min(1, 200 / Math.max(img.width, img.height));
+        var w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        var ctx = cv.getContext("2d");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        var d = ctx.getImageData(0, 0, w, h).data, n = w * h, sr = 0, sg = 0, sb = 0;
+        for (var i = 0; i < d.length; i += 4) { sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; }
+        var r = Math.round(sr / n), g = Math.round(sg / n), b = Math.round(sb / n);
+        var hex = "#" + [r, g, b].map(function (v) { return v.toString(16).padStart(2, "0"); }).join("");
+        var hsl = window.TK.rgbToHsl(r, g, b);
+        var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        out.innerHTML = "<p><b>" + window.TK.escapeHtml(file.name) + "</b> — " + img.width + "×" + img.height + " px</p>" +
+          "<p><span class='swatch' style='display:inline-block;width:96px;height:96px;background:" + hex + ";border:1px solid var(--border)'></span></p>" +
+          "<table><tr><th>HEX</th><td>" + hex + "</td></tr><tr><th>RGB</th><td>rgb(" + r + ", " + g + ", " + b + ")</td></tr>" +
+          "<tr><th>HSL</th><td>hsl(" + hsl.h + ", " + hsl.s + "%, " + hsl.l + "%)</td></tr>" +
+          "<tr><th>Lightness</th><td>" + (lum >= 0.5 ? "Light — dark text reads best on it." : "Dark — light text reads best on it.") + "</td></tr></table>";
+        var row = window.TK.el("div", "actions");
+        row.appendChild(window.TK.button("Copy HEX", "", function () { window.TK.copyText(hex); }));
+        row.appendChild(window.TK.button("Copy RGB", "", function () { window.TK.copyText("rgb(" + r + ", " + g + ", " + b + ")"); }));
+        out.appendChild(row);
+        out.hidden = false; info.textContent = file.name + " — done.";
+      } catch (e) { info.textContent = "Could not read this image: " + e.message; }
+    });
+  });
+})();

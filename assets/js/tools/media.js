@@ -668,3 +668,192 @@
     });
   });
 })();
+
+/* Batch 8 — Media: audio bitrate/format info + video resolution sorter. */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): label an aspect ratio from width/height. */
+  function b8RatioLabel(w, h) {
+    if (!w || !h) return "—";
+    var r = w / h;
+    var known = [[16, 9, "16:9"], [4, 3, "4:3"], [21, 9, "21:9"], [1, 1, "1:1"], [9, 16, "9:16"], [3, 2, "3:2"], [2, 3, "2:3"]];
+    for (var i = 0; i < known.length; i++) {
+      if (Math.abs(r - known[i][0] / known[i][1]) < 0.02) return known[i][2];
+    }
+    return r.toFixed(2) + ":1";
+  }
+  function fmtTime(sec) {
+    if (!isFinite(sec)) return "—";
+    var m = Math.floor(sec / 60), s = Math.round(sec % 60);
+    return (m > 0 ? m + "m " : "") + s + "s";
+  }
+  registerTool("audio-format-info", function (box) {
+    var info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("audio/*", true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Bitrate is ESTIMATED as file size ÷ duration — browsers do not expose the encoded bitrate of an audio file. A VBR file's real average bitrate can differ from the estimate. Duration and format come from the browser's own decoder."));
+    inp.addEventListener("change", async function () {
+      var files = Array.from(inp.files || []);
+      if (!files.length) return;
+      info.textContent = "Reading " + files.length + " audio file(s) …";
+      var rows = "";
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        var meta = await new Promise(function (res) {
+          var a = document.createElement("audio"); a.preload = "metadata"; a.muted = true;
+          a.onloadedmetadata = function () { res({ ok: true, d: a.duration }); URL.revokeObjectURL(a.src); };
+          a.onerror = function () { res({ ok: false }); URL.revokeObjectURL(a.src); };
+          a.src = URL.createObjectURL(f);
+        });
+        var ext = (f.name.split(".").pop() || "").toUpperCase();
+        if (!meta.ok || !isFinite(meta.d) || meta.d <= 0) {
+          rows += "<tr><td>" + window.TK.escapeHtml(f.name) + "</td><td>" + ext + "</td><td colspan='2'>Unreadable — the browser cannot decode this file.</td><td>" + window.TK.fmtBytes(f.size) + "</td></tr>";
+        } else {
+          var kbps = Math.round(f.size * 8 / meta.d / 1000);
+          rows += "<tr><td>" + window.TK.escapeHtml(f.name) + "</td><td>" + ext + "</td><td>" + fmtTime(meta.d) + "</td><td>≈ " + kbps + " kbps (estimated)</td><td>" + window.TK.fmtBytes(f.size) + "</td></tr>";
+        }
+      }
+      out.innerHTML = "<table><tr><th>File</th><th>Format</th><th>Duration</th><th>Bitrate</th><th>Size</th></tr>" + rows + "</table>";
+      out.hidden = false;
+      info.textContent = files.length + " audio file(s) checked.";
+    });
+  });
+  registerTool("video-resolution-sorter", function (box) {
+    var info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("video/*", true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var dir = document.createElement("select"); dir.className = "input";
+    [["desc", "Highest resolution first"], ["asc", "Lowest resolution first"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; dir.appendChild(o); });
+    box.appendChild(window.TK.field("Order", dir));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Resolution comes from the browser's own video decoder. A file with an unsupported codec is listed as unreadable, never guessed."));
+    var items = [];
+    function draw() {
+      if (!items.length) { out.hidden = true; return; }
+      var sorted = items.slice().sort(function (a, b) {
+        var pa = a.ok ? a.w * a.h : -1, pb = b.ok ? b.w * b.h : -1;
+        return dir.value === "desc" ? pb - pa : pa - pb;
+      });
+      var rows = sorted.map(function (x) {
+        return x.ok
+          ? "<tr><td>" + window.TK.escapeHtml(x.name) + "</td><td>" + x.w + "×" + x.h + "</td><td>" + b8RatioLabel(x.w, x.h) + "</td><td>" + fmtTime(x.d) + "</td><td>" + window.TK.fmtBytes(x.size) + "</td></tr>"
+          : "<tr><td>" + window.TK.escapeHtml(x.name) + "</td><td colspan='3'>Unreadable — the browser cannot play this file/codec.</td><td>" + window.TK.fmtBytes(x.size) + "</td></tr>";
+      }).join("");
+      out.innerHTML = "<table><tr><th>File</th><th>Resolution</th><th>Aspect ratio</th><th>Duration</th><th>Size</th></tr>" + rows + "</table>";
+      out.hidden = false;
+    }
+    dir.addEventListener("change", draw);
+    inp.addEventListener("change", async function () {
+      var files = Array.from(inp.files || []);
+      if (!files.length) return;
+      info.textContent = "Reading " + files.length + " video file(s) …";
+      items = [];
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        var meta = await new Promise(function (res) {
+          var v = document.createElement("video"); v.preload = "metadata"; v.muted = true;
+          v.onloadedmetadata = function () { res({ ok: true, w: v.videoWidth, h: v.videoHeight, d: v.duration }); URL.revokeObjectURL(v.src); };
+          v.onerror = function () { res({ ok: false }); URL.revokeObjectURL(v.src); };
+          v.src = URL.createObjectURL(f);
+        });
+        items.push({ name: f.name, size: f.size, ok: meta.ok && !!meta.w, w: meta.w || 0, h: meta.h || 0, d: meta.d || 0 });
+      }
+      draw();
+      info.textContent = files.length + " video file(s) checked.";
+    });
+  });
+})();
+
+/* Batch 9 — Media: audio reverser + audio merger (Web Audio → WAV). */
+"use strict";
+(function () {
+  function b9EncodeWAV(buffer) {
+    var sr = buffer.sampleRate, ch = buffer.numberOfChannels, len = buffer.length;
+    var out = new DataView(new ArrayBuffer(44 + len * ch * 2));
+    function wstr(o, s) { for (var i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); }
+    wstr(0, "RIFF"); out.setUint32(4, 36 + len * ch * 2, true); wstr(8, "WAVE"); wstr(12, "fmt ");
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+    out.setUint32(24, sr, true); out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
+    wstr(36, "data"); out.setUint32(40, len * ch * 2, true);
+    var off = 44;
+    for (var i = 0; i < len; i++) for (var c = 0; c < ch; c++) {
+      var v = Math.max(-1, Math.min(1, buffer.getChannelData(c)[i]));
+      out.setInt16(off, v < 0 ? v * 32768 : v * 32767, true); off += 2;
+    }
+    return new Blob([out.buffer], { type: "audio/wav" });
+  }
+  registerTool("audio-reverser", function (box) {
+    var buf = null, file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("audio/*", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var audio = document.createElement("audio"); audio.controls = true; audio.hidden = true; box.appendChild(audio);
+    box.appendChild(window.TK.note("The whole file is reversed sample by sample — the end becomes the start. Export is uncompressed WAV (16-bit PCM): quality is preserved, files are larger than MP3. Decoding depends on the browser (MP3/WAV/OGG work in modern browsers)."));
+    inp.addEventListener("change", async function () {
+      file = inp.files[0]; if (!file) return;
+      info.textContent = "Decoding " + file.name + " …";
+      try {
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        buf = await ctx.decodeAudioData(await window.TK.readFileAsArrayBuffer(file));
+        info.textContent = file.name + " — " + buf.duration.toFixed(1) + " s · " + buf.sampleRate + " Hz · " + buf.numberOfChannels + " channel(s). Press reverse.";
+      } catch (e) { info.textContent = "Could not decode this audio file: " + e.message + " (try MP3, WAV or OGG)."; }
+    });
+    box.appendChild(window.TK.button("Reverse & download WAV", "btn-primary", function () {
+      if (!buf) return window.TK.toast(window.t("needFile"));
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var rev = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+      for (var c = 0; c < buf.numberOfChannels; c++) {
+        var src = buf.getChannelData(c), dst = rev.getChannelData(c);
+        for (var i = 0; i < buf.length; i++) dst[i] = src[buf.length - 1 - i];
+      }
+      var blob = b9EncodeWAV(rev);
+      audio.src = URL.createObjectURL(blob); audio.hidden = false;
+      window.TK.downloadBlob(blob, (file.name.replace(/\.[^.]+$/, "") || "audio") + "-reversed.wav");
+      info.textContent = "Reversed — playing below, and downloaded as WAV.";
+    }));
+  });
+  registerTool("audio-merger", function (box) {
+    var bufs = [], files = [], info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("audio/*", true);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var list = window.TK.el("div", "result"); list.hidden = false; box.appendChild(list);
+    var audio = document.createElement("audio"); audio.controls = true; audio.hidden = true; box.appendChild(audio);
+    box.appendChild(window.TK.note("Files are joined in the order you picked them, with no gap and no crossfade. Different sample rates are handled by rendering everything at 44,100 Hz — the output is stereo 16-bit WAV, so quality is preserved but the file is larger than MP3."));
+    inp.addEventListener("change", async function () {
+      files = Array.from(inp.files);
+      bufs = [];
+      if (!files.length) { list.innerHTML = ""; return; }
+      info.textContent = "Decoding " + files.length + " file(s)…";
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var total = 0;
+      for (var i = 0; i < files.length; i++) {
+        try {
+          var b = await ctx.decodeAudioData(await window.TK.readFileAsArrayBuffer(files[i]));
+          bufs.push(b); total += b.duration;
+        } catch (e) { info.textContent = "Could not decode " + files[i].name + " — it was skipped (" + e.message + ")."; }
+      }
+      list.innerHTML = "<ol>" + bufs.map(function (b, i) {
+        return "<li>" + window.TK.escapeHtml(files[i].name) + " — " + b.duration.toFixed(1) + " s</li>";
+      }).join("") + "</ol><p>Total: <b>" + total.toFixed(1) + " s</b> across " + bufs.length + " file(s).</p>";
+      if (bufs.length) info.textContent = bufs.length + " file(s) ready — press merge.";
+    });
+    box.appendChild(window.TK.button("Merge & download WAV", "btn-primary", async function () {
+      if (!bufs.length) return window.TK.toast(window.t("needFile"));
+      info.textContent = "Rendering merged audio…";
+      try {
+        var total = bufs.reduce(function (a, b) { return a + b.duration; }, 0);
+        var off = new OfflineAudioContext(2, Math.ceil(total * 44100), 44100);
+        var at = 0;
+        bufs.forEach(function (b) {
+          var src = off.createBufferSource(); src.buffer = b; src.connect(off.destination);
+          src.start(at); at += b.duration;
+        });
+        var rendered = await off.startRendering();
+        var blob = b9EncodeWAV(rendered);
+        audio.src = URL.createObjectURL(blob); audio.hidden = false;
+        window.TK.downloadBlob(blob, "merged.wav");
+        info.textContent = "Merged — " + total.toFixed(1) + " s, playing below, downloaded as merged.wav.";
+      } catch (e) { info.textContent = "Merging failed: " + e.message; }
+    }));
+  });
+})();

@@ -445,3 +445,196 @@
     box.appendChild(window.TK.note("Voices come from your device and browser — the list (and quality, and which languages exist) varies a lot between devices. Nothing is recorded or sent anywhere; the speech is generated locally by your browser."));
   });
 })();
+
+/* Batch 8 — Text: word scrambler + speech to text (browser-native). */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): shuffle a word's letters with an injected random source. */
+  function b8ScrambleWord(word, rnd, keepEnds) {
+    var chars = word.split("");
+    if (keepEnds && chars.length > 3) {
+      var mid = chars.slice(1, -1);
+      for (var i = mid.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = mid[i]; mid[i] = mid[j]; mid[j] = t; }
+      return chars[0] + mid.join("") + chars[chars.length - 1];
+    }
+    for (var k = chars.length - 1; k > 0; k--) { var m = Math.floor(rnd() * (k + 1)); var tmp = chars[k]; chars[k] = chars[m]; chars[m] = tmp; }
+    return chars.join("");
+  }
+  registerTool("word-scrambler", function (box) {
+    var ta = window.TK.textarea(6, "The quick brown fox jumps over the lazy dog");
+    box.appendChild(window.TK.field("Text to scramble", ta));
+    var mode = document.createElement("select"); mode.className = "input";
+    [["keep", "Keep first and last letters"], ["full", "Scramble the whole word"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; mode.appendChild(o); });
+    box.appendChild(window.TK.field("Mode", mode));
+    var out = window.TK.textarea(6, ""); out.readOnly = true; box.appendChild(window.TK.field("Scrambled text", out));
+    box.appendChild(window.TK.note("Only letters move — spaces and punctuation stay where they are. Shuffling uses crypto-random numbers, so every click gives a different result."));
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Scramble", "btn-primary", function () {
+      if (!ta.value.trim()) return window.TK.toast(window.t("needText"));
+      var keep = mode.value === "keep";
+      out.value = ta.value.replace(/[\p{L}]+/gu, function (w) {
+        if (w.length <= 2) return w;
+        return b8ScrambleWord(w, function () { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }, keep);
+      });
+    }));
+    row.appendChild(window.TK.button(window.t("copy"), "", function () { if (out.value) window.TK.copyText(out.value); }));
+    box.appendChild(row);
+  });
+  registerTool("speech-to-text", function (box) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      box.appendChild(window.TK.note("Speech recognition is not available in this browser. It is built into Chrome and Edge (and needs microphone permission); Firefox and Safari do not support it. Your words are recognised by your browser — nothing is uploaded by this page, but the browser itself may send audio to its own speech service."));
+      return;
+    }
+    var lang = document.createElement("select"); lang.className = "input";
+    [["en-US", "English (US)"], ["en-GB", "English (UK)"], ["ar-SA", "العربية (السعودية)"], ["ar-EG", "العربية (مصر)"], ["fr-FR", "Français"], ["de-DE", "Deutsch"], ["es-ES", "Español"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; lang.appendChild(o); });
+    box.appendChild(window.TK.field("Language", lang));
+    var out = window.TK.textarea(8, ""); box.appendChild(window.TK.field("Transcript (editable)", out));
+    var info = window.TK.el("span", "note", "Press Start and speak."); box.appendChild(info);
+    box.appendChild(window.TK.note("Uses your browser's built-in speech recognition. It needs microphone permission and an internet connection in most browsers, because the browser sends audio to its own speech service. Final words are appended; grey (interim) words update live and may change."));
+    var rec = null, running = false;
+    var row = window.TK.el("div", "actions");
+    var startBtn = window.TK.button("▶ Start listening", "btn-primary", function () {
+      if (running) return;
+      try {
+        rec = new SR();
+        rec.lang = lang.value; rec.continuous = true; rec.interimResults = true;
+        rec.onresult = function (e) {
+          var finalText = "", interim = "";
+          for (var i = e.resultIndex; i < e.results.length; i++) {
+            if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+            else interim += e.results[i][0].transcript;
+          }
+          if (finalText) out.value += (out.value && !/\s$/.test(out.value) ? " " : "") + finalText;
+          info.textContent = interim ? "Hearing: “" + interim + "”" : "Listening…";
+        };
+        rec.onerror = function (e) { info.textContent = "Speech recognition error: " + (e.error || "unknown") + ". Check microphone permission."; running = false; startBtn.disabled = false; };
+        rec.onend = function () { if (running) { try { rec.start(); } catch (e) { running = false; startBtn.disabled = false; } } };
+        rec.start(); running = true; startBtn.disabled = true;
+        info.textContent = "Listening… speak now.";
+      } catch (e) { info.textContent = "Could not start speech recognition: " + e.message; }
+    });
+    var stopBtn = window.TK.button("■ Stop", "", function () {
+      if (rec) { running = false; try { rec.stop(); } catch (e) {} }
+      startBtn.disabled = false; info.textContent = "Stopped.";
+    });
+    row.appendChild(startBtn); row.appendChild(stopBtn);
+    row.appendChild(window.TK.button(window.t("copy"), "", function () { if (out.value) window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button(window.t("clear"), "", function () { out.value = ""; }));
+    box.appendChild(row);
+  });
+})();
+
+/* Batch 9 — Text: Morse code translator + text cleaner (fully client-side). */
+"use strict";
+(function () {
+  var MORSE = {
+    A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....", I: "..",
+    J: ".---", K: "-.-", L: ".-..", M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-",
+    R: ".-.", S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
+    "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-", "5": ".....",
+    "6": "-....", "7": "--...", "8": "---..", "9": "----.",
+    ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.", "!": "-.-.--",
+    "/": "-..-.", "(": "-.--.", ")": "-.--.-", "&": ".-...", ":": "---...",
+    ";": "-.-.-.", "=": "-...-", "+": ".-.-.", "-": "-....-", "_": "..--.-",
+    '"': ".-..-.", "$": "...-..-", "@": ".--.-."
+  };
+  var MORSE_REV = {};
+  Object.keys(MORSE).forEach(function (k) { MORSE_REV[MORSE[k]] = k; });
+  registerTool("morse-translator", function (box) {
+    var dir = document.createElement("select"); dir.className = "input";
+    [["to", "Text → Morse"], ["from", "Morse → Text"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; dir.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Direction", dir));
+    var ta = window.TK.textarea(6, "SOS");
+    box.appendChild(window.TK.field("Input", ta));
+    var out = window.TK.textarea(6, ""); out.readOnly = true; box.appendChild(window.TK.field("Output", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Letters A–Z, digits 0–9 and common punctuation are translated; anything else is skipped and listed below. In Morse, letters are separated by a space and words by \" / \"."));
+    function translate() {
+      var raw = ta.value;
+      if (!raw.trim()) { out.value = ""; info.textContent = ""; return; }
+      if (dir.value === "to") {
+        var skipped = [];
+        var words = raw.toUpperCase().split(/\s+/);
+        out.value = words.map(function (w) {
+          return w.split("").map(function (ch) {
+            if (MORSE[ch]) return MORSE[ch];
+            if (skipped.indexOf(ch) === -1) skipped.push(ch);
+            return "";
+          }).filter(Boolean).join(" ");
+        }).join(" / ");
+        info.textContent = skipped.length ? "Skipped (no Morse code for these): " + skipped.join(" ") : "All characters translated.";
+      } else {
+        var bad = [];
+        out.value = raw.trim().split(/\s*\/\s*/).map(function (w) {
+          return w.trim().split(/\s+/).map(function (code) {
+            if (MORSE_REV[code]) return MORSE_REV[code];
+            if (code && bad.indexOf(code) === -1) bad.push(code);
+            return "";
+          }).join("");
+        }).join(" ");
+        info.textContent = bad.length ? "Unknown Morse sequences (left out): " + bad.join(" ") : "All sequences decoded.";
+      }
+    }
+    ta.addEventListener("input", translate);
+    dir.addEventListener("change", translate);
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Translate", "btn-primary", translate));
+    row.appendChild(window.TK.button("Copy output", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+    row.appendChild(window.TK.button("Swap", "", function () {
+      dir.value = dir.value === "to" ? "from" : "to";
+      var tmp = ta.value; ta.value = out.value; out.value = tmp; translate();
+    }));
+    box.appendChild(row);
+  });
+  registerTool("text-cleaner", function (box) {
+    var ta = window.TK.textarea(8, "  Some   messy\n\ntext  with  extra spaces.  \n\nSome   messy\ntext  with  extra spaces.  ");
+    box.appendChild(window.TK.field("Messy text", ta));
+    function check(label, checked) {
+      var lab = window.TK.el("label", "field");
+      var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!checked;
+      lab.appendChild(cb); lab.appendChild(window.TK.el("span", "field-label", label));
+      box.appendChild(lab);
+      return cb;
+    }
+    var cTrim = check("Trim each line (remove leading/trailing spaces)", true);
+    var cCollapse = check("Collapse multiple spaces/tabs into one space", true);
+    var cBlank = check("Remove blank lines", true);
+    var cDup = check("Remove duplicate lines (keep first occurrence)", false);
+    var cEnds = check("Remove blank lines at the start and end", true);
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("Clean text", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Plain text only — formatting, links and images are not part of the text and are untouched by definition. \"Remove duplicate lines\" compares lines exactly, after trimming if that option is on."));
+    function clean() {
+      var raw = ta.value;
+      if (!raw) { out.value = ""; info.textContent = ""; return; }
+      var lines = raw.split("\n");
+      var beforeLines = lines.length, beforeChars = raw.length;
+      lines = lines.map(function (l) {
+        if (cCollapse.checked) l = l.replace(/[ \t]+/g, " ");
+        if (cTrim.checked) l = l.trim();
+        return l;
+      });
+      if (cBlank.checked) lines = lines.filter(function (l) { return l !== ""; });
+      if (cEnds.checked) {
+        while (lines.length && lines[0] === "") lines.shift();
+        while (lines.length && lines[lines.length - 1] === "") lines.pop();
+      }
+      if (cDup.checked) {
+        var seen = {};
+        lines = lines.filter(function (l) { if (seen[l]) return false; seen[l] = true; return true; });
+      }
+      out.value = lines.join("\n");
+      info.textContent = beforeLines + " line(s) → " + lines.length + " line(s); " + beforeChars + " chars → " + out.value.length + " chars.";
+    }
+    ta.addEventListener("input", clean);
+    [cTrim, cCollapse, cBlank, cDup, cEnds].forEach(function (cb) { cb.addEventListener("change", clean); });
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Clean", "btn-primary", clean));
+    row.appendChild(window.TK.button("Copy clean text", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+    row.appendChild(window.TK.button(window.t("download") + " .txt", "", function () { if (out.value) window.TK.downloadText(out.value, "cleaned.txt", "text/plain;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+})();

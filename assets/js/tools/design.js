@@ -494,3 +494,222 @@
     });
   });
 })();
+
+/* Batch 8 — Design: CSS filter generator + CSS variable (design token) generator. */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): build a CSS filter string from slider values. */
+  function b8FilterString(v) {
+    var parts = [];
+    if (v.blur) parts.push("blur(" + v.blur + "px)");
+    if (v.brightness !== 100) parts.push("brightness(" + v.brightness + "%)");
+    if (v.contrast !== 100) parts.push("contrast(" + v.contrast + "%)");
+    if (v.grayscale) parts.push("grayscale(" + v.grayscale + "%)");
+    if (v.sepia) parts.push("sepia(" + v.sepia + "%)");
+    if (v.hue) parts.push("hue-rotate(" + v.hue + "deg)");
+    if (v.saturate !== 100) parts.push("saturate(" + v.saturate + "%)");
+    if (v.invert) parts.push("invert(" + v.invert + "%)");
+    return parts.length ? parts.join(" ") : "none";
+  }
+  registerTool("css-filter-generator", function (box) {
+    var img = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput("image/*", false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var preview = window.TK.el("div", "preview");
+    preview.style.cssText = "min-height:180px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#ec4899,#f59e0b);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;";
+    preview.textContent = "Preview — upload an image, or use this gradient";
+    box.appendChild(preview);
+    var sliders = {};
+    function slider(label, min, max, val, unit) {
+      var s = window.TK.input("range", null, val); s.min = min; s.max = max; s.step = 1;
+      var lab = window.TK.el("span", "field-label", label + ": " + val + unit);
+      s.addEventListener("input", function () { lab.textContent = label + ": " + s.value + unit; apply(); });
+      var wrap = window.TK.el("div", "field"); wrap.appendChild(lab); wrap.appendChild(s);
+      return { el: s, wrap: wrap, lab: lab, label: label, unit: unit, get: function () { return +s.value; } };
+    }
+    var g = window.TK.el("div", "row2");
+    sliders.blur = slider("Blur", 0, 20, 0, "px");
+    sliders.brightness = slider("Brightness", 0, 200, 100, "%");
+    sliders.contrast = slider("Contrast", 0, 200, 100, "%");
+    sliders.grayscale = slider("Grayscale", 0, 100, 0, "%");
+    sliders.sepia = slider("Sepia", 0, 100, 0, "%");
+    sliders.hue = slider("Hue rotate", 0, 360, 0, "°");
+    sliders.saturate = slider("Saturate", 0, 200, 100, "%");
+    sliders.invert = slider("Invert", 0, 100, 0, "%");
+    Object.keys(sliders).forEach(function (k) { g.appendChild(sliders[k].wrap); });
+    box.appendChild(g);
+    var out = window.TK.input("text", "filter: …", "none"); out.readOnly = true;
+    box.appendChild(window.TK.field("CSS", out));
+    function apply() {
+      var v = {};
+      Object.keys(sliders).forEach(function (k) { v[k] = sliders[k].get(); });
+      var f = b8FilterString(v);
+      preview.style.filter = f === "none" ? "" : f;
+      out.value = "filter: " + f + ";";
+    }
+    inp.addEventListener("change", function () {
+      var file = inp.files[0]; if (!file) return;
+      window.TK.loadImage(file).then(function (im) {
+        img = im;
+        preview.style.background = "none";
+        preview.innerHTML = "";
+        var c = document.createElement("canvas");
+        var scale = Math.min(1, 800 / Math.max(im.width, im.height));
+        c.width = Math.round(im.width * scale); c.height = Math.round(im.height * scale);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        c.style.maxWidth = "100%"; c.style.borderRadius = "10px";
+        preview.appendChild(c);
+        info.textContent = file.name + " — " + im.width + "×" + im.height;
+        apply();
+      });
+    });
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button(window.t("copy") + " CSS", "btn-primary", function () { window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button("Reset", "", function () {
+      Object.keys(sliders).forEach(function (k) {
+        var def = (k === "brightness" || k === "contrast" || k === "saturate") ? 100 : 0;
+        sliders[k].el.value = def;
+        sliders[k].lab.textContent = sliders[k].label + ": " + def + sliders[k].unit;
+      });
+      apply();
+    }));
+    box.appendChild(row);
+    box.appendChild(window.TK.note("The filter is applied live to the preview with CSS — the image file itself is not changed. Copy the CSS and use it on any <img> or element."));
+    apply();
+  });
+  registerTool("css-variable-generator", function (box) {
+    var rows = [];
+    var list = window.TK.el("div", ""); box.appendChild(list);
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field(":root CSS", out));
+    box.appendChild(window.TK.note("Design tokens: name your colours, spacing and radii once, then use var(--name) everywhere. Names are cleaned to --kebab-case automatically; colour values show a live swatch."));
+    function addRow(name, value) {
+      var wrap = window.TK.el("div", "row3");
+      var n = window.TK.input("text", "--brand", name || "");
+      var v = window.TK.input("text", "#4f46e5 or 16px", value || "");
+      var sw = window.TK.el("span", "swatch", ""); sw.style.height = "34px"; sw.style.minWidth = "34px";
+      wrap.appendChild(n); wrap.appendChild(v); wrap.appendChild(sw);
+      var del = window.TK.button("✕", "", function () { rows = rows.filter(function (r) { return r.wrap !== wrap; }); wrap.remove(); generate(); });
+      wrap.appendChild(del);
+      list.appendChild(wrap);
+      var r = { wrap: wrap, name: n, value: v, sw: sw };
+      rows.push(r);
+      [n, v].forEach(function (e) { e.addEventListener("input", generate); });
+      generate();
+    }
+    function cleanName(s) {
+      return s.trim().replace(/^--/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    }
+    function generate() {
+      var lines = [], used = {};
+      rows.forEach(function (r) {
+        var name = cleanName(r.name.value), val = r.value.value.trim();
+        if (!name || !val || used[name]) return;
+        used[name] = true;
+        lines.push("  --" + name + ": " + val + ";");
+        r.sw.style.background = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(val) ? val : "transparent";
+        r.sw.textContent = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(val) ? "" : "—";
+      });
+      out.value = lines.length ? ":root {\n" + lines.join("\n") + "\n}" : "";
+    }
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("＋ Add token", "btn-primary", function () { addRow("", ""); }));
+    row.appendChild(window.TK.button(window.t("copy") + " CSS", "", function () { if (out.value) window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button(window.t("download") + " tokens.css", "", function () { if (out.value) window.TK.downloadText(out.value, "tokens.css", "text/css;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+    addRow("brand", "#4f46e5");
+    addRow("accent", "#ec4899");
+    addRow("spacing", "16px");
+    addRow("radius", "10px");
+  });
+})();
+
+/* Batch 9 — Design: gradient text generator + clip-path generator (fully client-side). */
+"use strict";
+(function () {
+  registerTool("gradient-text-generator", function (box) {
+    var textIn = window.TK.input("text", "Your text", "Utilix");
+    box.appendChild(window.TK.field("Text", textIn));
+    var c1 = window.TK.input("color", null, "#4f46e5");
+    var c2 = window.TK.input("color", null, "#ec4899");
+    var g = window.TK.el("div", "row2");
+    g.appendChild(window.TK.field("Colour 1", c1)); g.appendChild(window.TK.field("Colour 2", c2)); box.appendChild(g);
+    var angle = window.TK.input("range", null, "90"); angle.min = 0; angle.max = 360;
+    var angleLab = window.TK.el("b", "", "90°");
+    box.appendChild(window.TK.field("Angle", angle)); box.appendChild(angleLab);
+    var size = window.TK.input("range", null, "48"); size.min = 16; size.max = 120;
+    var sizeLab = window.TK.el("b", "", "48 px");
+    box.appendChild(window.TK.field("Font size", size)); box.appendChild(sizeLab);
+    var prev = window.TK.el("div", "result"); prev.hidden = false; prev.style.textAlign = "center"; prev.style.padding = "28px 12px"; prev.style.overflowWrap = "break-word"; box.appendChild(prev);
+    var cssOut = window.TK.textarea(5, ""); cssOut.readOnly = true; box.appendChild(window.TK.field("CSS", cssOut));
+    box.appendChild(window.TK.note("The preview uses background-clip: text, which works in all modern browsers. The text itself stays real text (selectable, readable by screen readers) — only its paint is a gradient."));
+    function render() {
+      var a = parseInt(angle.value, 10) || 0, s = parseInt(size.value, 10) || 48;
+      angleLab.textContent = a + "°"; sizeLab.textContent = s + " px";
+      var grad = "linear-gradient(" + a + "deg, " + c1.value + ", " + c2.value + ")";
+      prev.innerHTML = "";
+      var span = window.TK.el("span", "", textIn.value || "Gradient text");
+      span.style.background = grad;
+      span.style.webkitBackgroundClip = "text";
+      span.style.backgroundClip = "text";
+      span.style.color = "transparent";
+      span.style.fontSize = s + "px";
+      span.style.fontWeight = "800";
+      prev.appendChild(span);
+      cssOut.value = "background: " + grad + ";\n-webkit-background-clip: text;\nbackground-clip: text;\ncolor: transparent;";
+    }
+    [textIn, c1, c2, angle, size].forEach(function (e) { e.addEventListener("input", render); });
+    render();
+    box.appendChild(window.TK.button("Copy CSS", "btn-primary", function () { window.TK.copyText(cssOut.value); }));
+  });
+  registerTool("clippath-generator", function (box) {
+    var shape = document.createElement("select"); shape.className = "input";
+    [
+      ["circle", "Circle"], ["ellipse", "Ellipse"], ["triangle", "Triangle"],
+      ["diamond", "Diamond (rhombus)"], ["pentagon", "Pentagon"], ["hexagon", "Hexagon"],
+      ["trapezoid", "Trapezoid"], ["arrow", "Arrow (right)"]
+    ].forEach(function (o) { var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; shape.appendChild(el); });
+    box.appendChild(window.TK.field("Shape", shape));
+    var sizeIn = window.TK.input("range", null, "70"); sizeIn.min = 10; sizeIn.max = 100;
+    var sizeLab = window.TK.el("b", "", "70%");
+    box.appendChild(window.TK.field("Size", sizeIn)); box.appendChild(sizeLab);
+    var xIn = window.TK.input("range", null, "50"); xIn.min = 0; xIn.max = 100;
+    var xLab = window.TK.el("b", "", "50%");
+    box.appendChild(window.TK.field("Centre X", xIn)); box.appendChild(xLab);
+    var yIn = window.TK.input("range", null, "50"); yIn.min = 0; yIn.max = 100;
+    var yLab = window.TK.el("b", "", "50%");
+    box.appendChild(window.TK.field("Centre Y", yIn)); box.appendChild(yLab);
+    var prev = window.TK.el("div", "result"); prev.hidden = false; prev.style.textAlign = "center"; prev.style.padding = "16px"; box.appendChild(prev);
+    var cssOut = window.TK.textarea(3, ""); cssOut.readOnly = true; box.appendChild(window.TK.field("CSS", cssOut));
+    box.appendChild(window.TK.note("clip-path is pure CSS — the element is clipped visually, its box and layout stay the same. Works in all modern browsers; the shape sliders only affect circles and ellipses."));
+    var POLY = {
+      triangle: "polygon(50% 0%, 0% 100%, 100% 100%)",
+      diamond: "polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)",
+      pentagon: "polygon(50% 0%, 100% 38%, 81% 100%, 19% 100%, 0% 38%)",
+      hexagon: "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)",
+      trapezoid: "polygon(20% 0%, 80% 0%, 100% 100%, 0% 100%)",
+      arrow: "polygon(0% 20%, 60% 20%, 60% 0%, 100% 50%, 60% 100%, 60% 80%, 0% 80%)"
+    };
+    function render() {
+      var s = parseInt(sizeIn.value, 10) || 70, x = parseInt(xIn.value, 10) || 50, y = parseInt(yIn.value, 10) || 50;
+      sizeLab.textContent = s + "%"; xLab.textContent = x + "%"; yLab.textContent = y + "%";
+      var clip;
+      if (shape.value === "circle") clip = "circle(" + s + "% at " + x + "% " + y + "%)";
+      else if (shape.value === "ellipse") clip = "ellipse(" + s + "% " + Math.round(s * 0.7) + "% at " + x + "% " + y + "%)";
+      else clip = POLY[shape.value];
+      prev.innerHTML = "";
+      var demo = window.TK.el("div", "");
+      demo.style.width = "260px"; demo.style.height = "180px"; demo.style.margin = "0 auto";
+      demo.style.background = "linear-gradient(135deg, #4f46e5, #ec4899)";
+      demo.style.clipPath = clip;
+      demo.style.display = "flex"; demo.style.alignItems = "center"; demo.style.justifyContent = "center";
+      demo.style.color = "#fff"; demo.style.fontWeight = "700";
+      demo.textContent = shape.options[shape.selectedIndex].textContent;
+      prev.appendChild(demo);
+      cssOut.value = "clip-path: " + clip + ";";
+    }
+    [shape, sizeIn, xIn, yIn].forEach(function (e) { e.addEventListener("input", render); });
+    shape.addEventListener("change", render);
+    render();
+    box.appendChild(window.TK.button("Copy CSS", "btn-primary", function () { window.TK.copyText(cssOut.value); }));
+  });
+})();

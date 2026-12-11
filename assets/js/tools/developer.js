@@ -556,3 +556,205 @@
     }));
   });
 })();
+
+/* Batch 8 — Developer: HTML minifier + TOML to JSON converter. */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): minify HTML, protecting pre/textarea/script/style content. */
+  function b8MinifyHtml(html) {
+    var kept = [];
+    function protect(re) {
+      return html.replace(re, function (m) { kept.push(m); return "\u0000" + (kept.length - 1) + "\u0000"; });
+    }
+    html = protect(/<pre[\s\S]*?<\/pre>/gi);
+    html = protect(/<textarea[\s\S]*?<\/textarea>/gi);
+    html = protect(/<script[\s\S]*?<\/script>/gi);
+    html = protect(/<style[\s\S]*?<\/style>/gi);
+    html = html.replace(/<!--[\s\S]*?-->/g, "");
+    html = html.replace(/>\s+</g, "><");
+    html = html.replace(/\s{2,}/g, " ");
+    html = html.trim();
+    html = html.replace(/\u0000(\d+)\u0000/g, function (m, i) { return kept[+i]; });
+    return html;
+  }
+  /* Pure helper (also unit-tested): parse a TOML subset into {data, errors}. */
+  function b8ParseToml(text) {
+    var data = {}, errors = [], cur = data;
+    function setVal(obj, key, val) { obj[key] = val; }
+    function parseValue(s) {
+      s = s.trim();
+      if (s === "true") return true;
+      if (s === "false") return false;
+      if (/^".*"$/.test(s)) return s.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+      if (/^'.*'$/.test(s)) return s.slice(1, -1);
+      if (/^\[.*\]$/.test(s)) {
+        var inner = s.slice(1, -1).trim();
+        if (!inner) return [];
+        var parts = [], depth = 0, q = null, cur2 = "";
+        for (var i = 0; i < inner.length; i++) {
+          var c = inner[i];
+          if (q) { cur2 += c; if (c === q) q = null; }
+          else if (c === '"' || c === "'") { q = c; cur2 += c; }
+          else if (c === "[") { depth++; cur2 += c; }
+          else if (c === "]") { depth--; cur2 += c; }
+          else if (c === "," && depth === 0) { parts.push(cur2); cur2 = ""; }
+          else cur2 += c;
+        }
+        if (cur2.trim() !== "") parts.push(cur2);
+        return parts.map(function (p) { return parseValue(p); });
+      }
+      if (/^-?\d+$/.test(s)) return parseInt(s, 10);
+      if (/^-?\d*\.\d+$/.test(s)) return parseFloat(s);
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s;
+      throw new Error("cannot parse value: " + s);
+    }
+    text.split(/\r?\n/).forEach(function (line, i) {
+      var t = line.trim();
+      if (!t || t.charAt(0) === "#") return;
+      var hm = t.match(/^\[([^\]]+)\]$/);
+      if (hm) {
+        cur = data;
+        hm[1].split(".").forEach(function (part) {
+          part = part.trim().replace(/^["']|["']$/g, "");
+          if (cur[part] == null || typeof cur[part] !== "object") cur[part] = {};
+          cur = cur[part];
+        });
+        return;
+      }
+      var eq = t.indexOf("=");
+      if (eq === -1) { errors.push({ line: i + 1, error: "no '=' found" }); return; }
+      var key = t.slice(0, eq).trim().replace(/^["']|["']$/g, "");
+      var raw = t.slice(eq + 1).trim().replace(/\s+#.*$/, function (m) { return ""; }).trim();
+      if (!key) { errors.push({ line: i + 1, error: "empty key" }); return; }
+      try { setVal(cur, key, parseValue(raw)); }
+      catch (e) { errors.push({ line: i + 1, error: e.message }); }
+    });
+    return { data: data, errors: errors };
+  }
+  registerTool("html-minifier", function (box) {
+    var ta = window.TK.textarea(8, "<!doctype html>\n<!-- a comment -->\n<html>\n  <body>\n    <h1> Hello </h1>\n  </body>\n</html>");
+    box.appendChild(window.TK.field("HTML input", ta));
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("Minified HTML", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Safe subset: comments are stripped, whitespace between tags collapses, and the contents of <pre>, <textarea>, <script> and <style> are left untouched. Check the output before shipping — a comment-like sequence inside a quoted attribute value would be damaged."));
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Minify", "btn-primary", function () {
+      var src = ta.value;
+      if (!src.trim()) return window.TK.toast(window.t("needText"));
+      var min = b8MinifyHtml(src);
+      out.value = min;
+      var saved = src.length ? Math.round((1 - min.length / src.length) * 100) : 0;
+      info.textContent = src.length + " → " + min.length + " characters (" + saved + "% smaller).";
+    }));
+    row.appendChild(window.TK.button(window.t("copy"), "", function () { if (out.value) window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button(window.t("download") + " HTML", "", function () { if (out.value) window.TK.downloadText(out.value, "minified.html", "text/html;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+  registerTool("toml-to-json", function (box) {
+    var ta = window.TK.textarea(8, "title = \"Utilix\"\nversion = 1\n\n[owner]\nname = \"Ada\"\nadmin = true\n\n[deps]\nlist = [\"a\", \"b\", 3]");
+    box.appendChild(window.TK.field("TOML input", ta));
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("JSON output", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Subset parser: [tables] (incl. dotted [a.b]), key = value, strings, integers, floats, booleans, dates (kept as text) and inline arrays. It does NOT support multi-line strings, inline tables, anchors, or duplicate keys — those lines are reported as errors and skipped."));
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Convert", "btn-primary", function () {
+      if (!ta.value.trim()) return window.TK.toast(window.t("needText"));
+      var r = b8ParseToml(ta.value);
+      out.value = JSON.stringify(r.data, null, 2);
+      info.textContent = r.errors.length
+        ? "Converted with " + r.errors.length + " error(s): " + r.errors.map(function (e) { return "line " + e.line + " (" + e.error + ")"; }).join("; ")
+        : "Converted cleanly — no errors.";
+    }));
+    row.appendChild(window.TK.button(window.t("copy"), "", function () { if (out.value) window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button(window.t("download") + " JSON", "", function () { if (out.value) window.TK.downloadText(out.value, "data.json", "application/json"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+})();
+
+/* Batch 9 — Developer: HS256 JWT generator + XML formatter (fully client-side). */
+"use strict";
+(function () {
+  function b9B64Url(bytes) {
+    var bin = "";
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b9Utf8Bytes(s) { return new TextEncoder().encode(s); }
+  registerTool("jwt-generator", function (box) {
+    var headerTa = window.TK.textarea(3, '{"alg": "HS256", "typ": "JWT"}');
+    headerTa.value = '{\n  "alg": "HS256",\n  "typ": "JWT"\n}';
+    box.appendChild(window.TK.field("Header (JSON)", headerTa));
+    var payloadTa = window.TK.textarea(6, '{"sub": "1234567890", "name": "Ada Lovelace", "iat": 1516239022}');
+    payloadTa.value = '{\n  "sub": "1234567890",\n  "name": "Ada Lovelace",\n  "iat": 1516239022\n}';
+    box.appendChild(window.TK.field("Payload (JSON)", payloadTa));
+    var secret = window.TK.input("text", "Secret key (never leaves this page)", "your-256-bit-secret");
+    box.appendChild(window.TK.field("Secret (HMAC-SHA-256)", secret));
+    var out = window.TK.textarea(4, ""); out.readOnly = true; box.appendChild(window.TK.field("Signed JWT", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("HS256 only: the token is signed with HMAC-SHA-256 and your secret, entirely in this browser. A token is only as trustworthy as whoever holds the secret — generating one does not make any service accept it. Anyone with the secret can forge tokens for it, so keep it private."));
+    box.appendChild(window.TK.button("Generate signed JWT", "btn-primary", async function () {
+      var header, payload;
+      try { header = JSON.parse(headerTa.value); } catch (e) { info.textContent = "Header is not valid JSON: " + e.message; return; }
+      try { payload = JSON.parse(payloadTa.value); } catch (e) { info.textContent = "Payload is not valid JSON: " + e.message; return; }
+      if (header.alg && header.alg !== "HS256") { info.textContent = "Only HS256 is supported — set \"alg\" to \"HS256\" in the header."; return; }
+      header.alg = "HS256";
+      if (!secret.value) { info.textContent = "Enter a secret — an empty secret signs a token anyone can forge."; return; }
+      try {
+        var h = b9B64Url(b9Utf8Bytes(JSON.stringify(header)));
+        var p = b9B64Url(b9Utf8Bytes(JSON.stringify(payload)));
+        var key = await crypto.subtle.importKey("raw", b9Utf8Bytes(secret.value), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        var sig = await crypto.subtle.sign("HMAC", key, b9Utf8Bytes(h + "." + p));
+        out.value = h + "." + p + "." + b9B64Url(new Uint8Array(sig));
+        info.textContent = "Signed with HS256. Verify it with the JWT Decoder tool — decoding is not the same as trusting it.";
+      } catch (e) { info.textContent = "Could not sign: " + e.message; }
+    }));
+    box.appendChild(window.TK.button("Copy JWT", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+  });
+  registerTool("xml-formatter", function (box) {
+    var ta = window.TK.textarea(8, "<root><item id=\"1\">Ada</item><item id=\"2\">Grace</item></root>");
+    box.appendChild(window.TK.field("XML", ta));
+    var indent = window.TK.input("number", "Indent spaces", "2"); indent.min = 1; indent.max = 8;
+    box.appendChild(window.TK.field("Indent (spaces)", indent));
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("Formatted XML", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Formatting re-serialises the document, so insignificant whitespace is normalised. Text mixed with elements (mixed content) keeps its words, but the added line breaks and indentation become part of the text — check the output before using it in a whitespace-sensitive document."));
+    function format() {
+      var raw = ta.value.trim();
+      if (!raw) { out.value = ""; info.textContent = ""; return; }
+      var doc = new DOMParser().parseFromString(raw, "text/xml");
+      var err = doc.getElementsByTagName("parsererror")[0];
+      if (err) { out.value = ""; info.textContent = "Not well-formed XML: " + err.textContent.replace(/\s+/g, " ").slice(0, 200); return; }
+      var sp = " ".repeat(Math.max(1, Math.min(8, parseInt(indent.value, 10) || 2)));
+      function fmt(node, depth) {
+        var pad = sp.repeat(depth), s = "";
+        if (node.nodeType === 3) { var t = node.nodeValue.trim(); return t ? pad + t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "\n" : ""; }
+        if (node.nodeType === 8) return pad + "<!--" + node.nodeValue + "-->\n";
+        if (node.nodeType === 7) return pad + "<?" + node.target + " " + node.data + "?>\n";
+        if (node.nodeType !== 1) return "";
+        var attrs = "";
+        for (var a = 0; a < node.attributes.length; a++) {
+          var at = node.attributes[a];
+          attrs += " " + at.name + "=\"" + at.value.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + "\"";
+        }
+        var kids = Array.from(node.childNodes).filter(function (k) { return k.nodeType === 1 || k.nodeType === 8 || k.nodeType === 7 || (k.nodeType === 3 && k.nodeValue.trim() !== ""); });
+        if (!kids.length) return pad + "<" + node.tagName + attrs + " />\n";
+        if (kids.length === 1 && kids[0].nodeType === 3) {
+          return pad + "<" + node.tagName + attrs + ">" + window.TK.escapeHtml(kids[0].nodeValue.trim()) + "</" + node.tagName + ">\n";
+        }
+        s += pad + "<" + node.tagName + attrs + ">\n";
+        kids.forEach(function (k) { s += fmt(k, depth + 1); });
+        s += pad + "</" + node.tagName + ">\n";
+        return s;
+      }
+      out.value = '<?xml version="1.0" encoding="UTF-8"?>\n' + fmt(doc.documentElement, 0).trim();
+      info.textContent = "Well-formed. " + doc.getElementsByTagName("*").length + " element(s).";
+    }
+    ta.addEventListener("input", format);
+    indent.addEventListener("input", format);
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Format", "btn-primary", format));
+    row.appendChild(window.TK.button("Copy XML", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+    row.appendChild(window.TK.button(window.t("download") + " .xml", "", function () { if (out.value) window.TK.downloadText(out.value, "formatted.xml", "text/xml;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+})();

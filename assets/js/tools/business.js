@@ -434,3 +434,153 @@
     }));
   });
 })();
+
+/* Batch 8 — Business: unit price calculator + subscription cost tracker. */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): price per 100 units (g/ml) or per 1 unit (pcs). */
+  function b8UnitPrice(price, qty, unit) {
+    if (!qty || qty <= 0 || price == null || price < 0) return null;
+    if (unit === "pcs") return { per: price / qty, label: "per item" };
+    return { per: (price / qty) * 100, label: "per 100 " + unit };
+  }
+  registerTool("unit-price-calculator", function (box) {
+    function productCard(title) {
+      var name = window.TK.input("text", "Product name", "");
+      var price = window.TK.input("number", "Price", "");
+      var qty = window.TK.input("number", "Quantity", "");
+      var unit = document.createElement("select"); unit.className = "input";
+      [["g", "grams (g)"], ["ml", "millilitres (ml)"], ["pcs", "pieces"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; unit.appendChild(o); });
+      var card = window.TK.el("div", "card");
+      card.appendChild(window.TK.el("h3", "", title));
+      card.appendChild(window.TK.field("Name", name));
+      card.appendChild(window.TK.field("Price", price));
+      card.appendChild(window.TK.field("Quantity", qty));
+      card.appendChild(window.TK.field("Unit", unit));
+      return { card: card, name: name, price: price, qty: qty, unit: unit };
+    }
+    var a = productCard("Product A"), b = productCard("Product B");
+    var g = window.TK.el("div", "row2"); g.appendChild(a.card); g.appendChild(b.card); box.appendChild(g);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Weights and volumes compare per 100 g / 100 ml; pieces compare per item. Both products must use the same unit type to compare — grams and millilitres are not interchangeable."));
+    box.appendChild(window.TK.button("Compare", "btn-primary", function () {
+      var pa = parseFloat(a.price.value), qa = parseFloat(a.qty.value);
+      var pb = parseFloat(b.price.value), qb = parseFloat(b.qty.value);
+      if (a.unit.value !== b.unit.value) { out.innerHTML = "<p class='note'>Pick the same unit for both products (g, ml or pcs).</p>"; out.hidden = false; return; }
+      var ua = b8UnitPrice(pa, qa, a.unit.value), ub = b8UnitPrice(pb, qb, b.unit.value);
+      if (!ua || !ub) { out.innerHTML = "<p class='note'>Enter a price and a quantity above zero for both products.</p>"; out.hidden = false; return; }
+      var cheaper = ua.per < ub.per ? "A" : ub.per < ua.per ? "B" : "tie";
+      var cur = function (p) { return p.toFixed(2); };
+      out.innerHTML = "<table><tr><th></th><th>" + window.TK.escapeHtml(a.name.value || "Product A") + "</th><th>" + window.TK.escapeHtml(b.name.value || "Product B") + "</th></tr>" +
+        "<tr><td>Price " + ua.label + "</td><td><b>" + cur(ua.per) + "</b></td><td><b>" + cur(ub.per) + "</b></td></tr></table>" +
+        "<p><b>" + (cheaper === "tie" ? "Both cost the same per unit." : "Product " + cheaper + " is cheaper per unit.") + "</b></p>";
+      out.hidden = false;
+    }));
+  });
+  registerTool("subscription-tracker", function (box) {
+    var KEY = "tk_subs";
+    var subs = [];
+    try { subs = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { subs = []; }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(subs)); } catch (e) {} }
+    var name = window.TK.input("text", "e.g. Streaming", "");
+    var cost = window.TK.input("number", "Monthly cost", "");
+    var g = window.TK.el("div", "row2");
+    g.appendChild(window.TK.field("Subscription", name)); g.appendChild(window.TK.field("Monthly cost", cost)); box.appendChild(g);
+    var out = window.TK.el("div", "result"); out.hidden = false; box.appendChild(out);
+    box.appendChild(window.TK.note("Saved only in this browser (localStorage) — clearing browser data erases the list. Costs are in whatever currency you type; the tool does no conversion."));
+    function draw() {
+      var monthly = subs.reduce(function (s, x) { return s + x.cost; }, 0);
+      out.innerHTML = subs.length
+        ? "<table><tr><th>Subscription</th><th>Monthly</th><th></th></tr>" + subs.map(function (s, i) {
+            return "<tr><td>" + window.TK.escapeHtml(s.name) + "</td><td>" + s.cost.toFixed(2) + "</td><td><button class='btn' data-del='" + i + "'>✕</button></td></tr>";
+          }).join("") + "</table>" +
+          "<p><b>Monthly total: " + monthly.toFixed(2) + "</b> · <b>Yearly total: " + (monthly * 12).toFixed(2) + "</b></p>"
+        : "<p class='note'>No subscriptions yet — add your first one above.</p>";
+      out.querySelectorAll("[data-del]").forEach(function (btn) {
+        btn.addEventListener("click", function () { subs.splice(+btn.getAttribute("data-del"), 1); save(); draw(); });
+      });
+    }
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("＋ Add subscription", "btn-primary", function () {
+      var n = name.value.trim(), c = parseFloat(cost.value);
+      if (!n) return window.TK.toast("Enter a subscription name.");
+      if (!(c > 0)) return window.TK.toast("Enter a monthly cost above zero.");
+      subs.push({ name: n, cost: c });
+      name.value = ""; cost.value = "";
+      save(); draw();
+    }));
+    row.appendChild(window.TK.button(window.t("clear"), "", function () { subs = []; save(); draw(); }));
+    box.appendChild(row);
+    draw();
+  });
+})();
+
+/* Batch 9 — Business: pay rise calculator + ROI calculator (fully client-side). */
+"use strict";
+(function () {
+  function b9Num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+  function b9Money(n) { return (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  registerTool("pay-rise-calculator", function (box) {
+    var cur = window.TK.input("number", "Current salary", "3000"); cur.step = "any";
+    box.appendChild(window.TK.field("Current salary", cur));
+    var period = document.createElement("select"); period.className = "input";
+    [["month", "per month"], ["year", "per year"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; period.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Salary period", period));
+    var kind = document.createElement("select"); kind.className = "input";
+    [["pct", "Rise as a percentage"], ["amount", "Rise as a fixed amount"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; kind.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Rise type", kind));
+    var rise = window.TK.input("number", "Rise", "5"); rise.step = "any";
+    box.appendChild(window.TK.field("Rise", rise));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Gross pay only, before tax, social security and deductions — the new figure is not take-home pay. A percentage rise applies to the salary in the period you picked."));
+    function calc() {
+      var c = b9Num(cur.value), r = b9Num(rise.value);
+      if (c == null || r == null) { out.hidden = true; return; }
+      var inc = kind.value === "pct" ? c * r / 100 : r;
+      var nw = c + inc;
+      var mult = period.value === "month" ? 12 : 1;
+      out.innerHTML = "<table>" +
+        "<tr><th>Increase</th><td>+" + b9Money(inc) + " / " + (period.value === "month" ? "month" : "year") + "</td></tr>" +
+        "<tr><th>New salary</th><td><b>" + b9Money(nw) + " / " + (period.value === "month" ? "month" : "year") + "</b></td></tr>" +
+        "<tr><th>New monthly</th><td>" + b9Money(period.value === "month" ? nw : nw / 12) + "</td></tr>" +
+        "<tr><th>New yearly</th><td>" + b9Money(nw * mult) + "</td></tr>" +
+        "<tr><th>Extra per year</th><td>+" + b9Money(inc * mult) + "</td></tr></table>";
+      out.hidden = false;
+    }
+    [cur, rise].forEach(function (e) { e.addEventListener("input", calc); });
+    [period, kind].forEach(function (e) { e.addEventListener("change", calc); });
+    calc();
+  });
+  registerTool("roi-calculator", function (box) {
+    var cost = window.TK.input("number", "Total cost / investment", "1000"); cost.step = "any";
+    var ret = window.TK.input("number", "Total returned / final value", "1300"); ret.step = "any";
+    var years = window.TK.input("number", "Years held (for annualised ROI)", "2"); years.step = "any"; years.min = 0;
+    var g = window.TK.el("div", "row3");
+    g.appendChild(window.TK.field("Cost", cost));
+    g.appendChild(window.TK.field("Final value", ret));
+    g.appendChild(window.TK.field("Years held", years));
+    box.appendChild(g);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("ROI = (final value − cost) ÷ cost. The annualised figure assumes the gain compounded evenly over the years held — a simplification, not a market forecast. Fees, tax and inflation are not included, so this is not financial advice."));
+    function calc() {
+      var c = b9Num(cost.value), f = b9Num(ret.value), y = b9Num(years.value);
+      if (c == null || f == null) { out.hidden = true; return; }
+      if (c === 0) { out.innerHTML = "<p>ROI is undefined when the cost is zero.</p>"; out.hidden = false; return; }
+      var profit = f - c, roi = profit / c * 100;
+      var ann = null;
+      if (y != null && y > 0 && c > 0 && f > 0) ann = (Math.pow(f / c, 1 / y) - 1) * 100;
+      out.innerHTML = "<table>" +
+        "<tr><th>Net profit / loss</th><td><b>" + (profit >= 0 ? "+" : "") + b9Money(profit) + "</b></td></tr>" +
+        "<tr><th>ROI</th><td><b>" + (roi >= 0 ? "+" : "") + (Math.round(roi * 100) / 100) + "%</b></td></tr>" +
+        "<tr><th>Annualised ROI</th><td>" + (ann == null ? "— (needs a positive cost, final value and years held)" : (ann >= 0 ? "+" : "") + (Math.round(ann * 100) / 100) + "% / year") + "</td></tr>" +
+        "<tr><th>Verdict</th><td>" + (roi > 0 ? "A gain — you got back more than you put in." : roi < 0 ? "A loss — you got back less than you put in." : "Break-even — you got back exactly what you put in.") + "</td></tr></table>";
+      out.hidden = false;
+    }
+    [cost, ret, years].forEach(function (e) { e.addEventListener("input", calc); });
+    calc();
+  });
+})();

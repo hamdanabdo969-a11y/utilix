@@ -485,3 +485,188 @@
     }));
   });
 })();
+
+/* Batch 8 — Social: platform comparison table + social media audit checklist. */
+"use strict";
+(function () {
+  /* Local reference table (as of 2026 — platforms change their limits). */
+  var B8_PLATFORMS = [
+    { name: "X (Twitter)", post: "280 characters", image: "Profile 400×400 · Post 1600×900", video: "2 min 20 s (140 s)" },
+    { name: "Instagram", post: "2,200 characters", image: "Profile 320×320 · Post 1080×1350", video: "Reels 90 s · Feed up to 60 min" },
+    { name: "Facebook", post: "63,206 characters", image: "Profile 170×170 · Post 1200×630", video: "Up to 240 min" },
+    { name: "LinkedIn", post: "3,000 characters", image: "Profile 400×400 · Post 1200×627", video: "Up to 15 min" },
+    { name: "YouTube", post: "5,000 characters (description)", image: "Channel 800×800 · Thumbnail 1280×720", video: "Up to 12 hours" },
+    { name: "TikTok", post: "2,200 characters", image: "Profile 200×200 · Video 1080×1920", video: "Up to 10 min" },
+    { name: "Pinterest", post: "500 characters", image: "Profile 165×165 · Pin 1000×1500", video: "Up to 15 min" }
+  ];
+  registerTool("platform-comparison", function (box) {
+    var q = window.TK.input("search", "Filter platforms…", "");
+    box.appendChild(window.TK.field("Search", q));
+    var out = window.TK.el("div", "result"); out.hidden = false; box.appendChild(out);
+    box.appendChild(window.TK.note("A local reference table, as of 2026. Platforms change limits and sizes without notice — check the platform's own help pages before publishing anything important."));
+    function draw() {
+      var needle = q.value.trim().toLowerCase();
+      var rows = B8_PLATFORMS.filter(function (p) { return !needle || p.name.toLowerCase().indexOf(needle) !== -1; });
+      out.innerHTML = rows.length
+        ? "<table><tr><th>Platform</th><th>Post / caption limit</th><th>Image sizes</th><th>Video length</th></tr>" + rows.map(function (p) {
+            return "<tr><td><b>" + window.TK.escapeHtml(p.name) + "</b></td><td>" + p.post + "</td><td>" + p.image + "</td><td>" + p.video + "</td></tr>";
+          }).join("") + "</table>"
+        : "<p class='note'>No platform matches that search.</p>";
+    }
+    q.addEventListener("input", draw);
+    draw();
+  });
+  var B8_AUDIT = {
+    "Instagram": ["Profile photo is clear and recognisable", "Bio says what you do in one line", "Link in bio is set and works", "Highlights cover your main topics", "Last 9 posts look consistent"],
+    "X (Twitter)": ["Profile photo and banner are set", "Bio says what you do + location", "Pinned post is your best work", "Handle matches your other platforms", "No embarrassing old pinned post"],
+    "Facebook": ["Page (not just a profile) is set up for the brand", "About section is complete", "Contact info and hours are correct", "Profile + cover photos are on-brand"],
+    "LinkedIn": ["Headline says what you do, not just your job title", "About section tells your story", "Experience is up to date", "Profile photo is professional", "Featured section has your best work"],
+    "YouTube": ["Channel art and icon are set", "About section has links", "Playlists group your videos", "Thumbnails look consistent", "Channel trailer or pinned video exists"],
+    "TikTok": ["Profile photo and bio are set", "Bio has one clear call to action", "Pinned videos are your best 3", "Posting style is consistent"]
+  };
+  registerTool("social-audit-checklist", function (box) {
+    var KEY = "tk_social_audit";
+    var svc = document.createElement("select"); svc.className = "input";
+    Object.keys(B8_AUDIT).forEach(function (p) { var o = document.createElement("option"); o.value = p; o.textContent = p; svc.appendChild(o); });
+    box.appendChild(window.TK.field("Platform", svc));
+    var prog = window.TK.el("p", "note"); box.appendChild(prog);
+    var list = window.TK.el("div", "result"); list.hidden = false; box.appendChild(list);
+    box.appendChild(window.TK.note("A self-audit, not a score: tick what is true and fix what is not. Checked boxes are saved in this browser only (localStorage)."));
+    function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
+    function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+    function render() {
+      var steps = B8_AUDIT[svc.value] || [];
+      var saved = load()[svc.value] || {};
+      var done = steps.filter(function (_, i) { return saved[i]; }).length;
+      prog.textContent = done + " of " + steps.length + " checked for " + svc.value + ".";
+      list.innerHTML = steps.map(function (s, i) {
+        return "<label style='display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)'><input type='checkbox' data-step='" + i + "' " + (saved[i] ? "checked" : "") + " style='margin-top:3px'><span>" + window.TK.escapeHtml(s) + "</span></label>";
+      }).join("");
+      list.querySelectorAll("[data-step]").forEach(function (c) {
+        c.addEventListener("change", function () {
+          var all = load(); all[svc.value] = all[svc.value] || {};
+          all[svc.value][+c.getAttribute("data-step")] = c.checked;
+          save(all); render();
+        });
+      });
+    }
+    svc.addEventListener("change", render);
+    render();
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Reset this platform", "", function () { var all = load(); delete all[svc.value]; save(all); render(); }));
+    row.appendChild(window.TK.button("Print checklist", "", function () { window.print(); }));
+    box.appendChild(row);
+  });
+})();
+
+/* Batch 9 — Social: hashtag generator + post idea generator (template-based, not AI). */
+"use strict";
+(function () {
+  function b9SlugWord(s) { return String(s || "").trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, ""); }
+  registerTool("hashtag-generator", function (box) {
+    var kwIn = window.TK.input("text", "Keywords, comma separated", "coffee, morning, productivity");
+    box.appendChild(window.TK.field("Keywords (comma separated)", kwIn));
+    var count = document.createElement("select"); count.className = "input";
+    [["10", "10 hashtags"], ["15", "15 hashtags"], ["20", "20 hashtags"], ["30", "30 hashtags"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; count.appendChild(el);
+    });
+    box.appendChild(window.TK.field("How many", count));
+    var style = document.createElement("select"); style.className = "input";
+    [["lower", "lowercase (#morningcoffee)"], ["camel", "CamelCase (#MorningCoffee)"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; style.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Style", style));
+    var out = window.TK.textarea(6, ""); out.readOnly = true; box.appendChild(window.TK.field("Hashtags", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Template-based, not AI: tags are built from your keywords plus common suffixes (daily, tips, life, lover, community, …). Hashtags do not guarantee reach — check the tag's actual use on the platform before posting."));
+    var SUFFIX = ["daily", "tips", "life", "lover", "community", "club", "time", "vibes", "gram", "official", "addict", "world"];
+    function gen() {
+      var kws = kwIn.value.split(",").map(function (k) { return b9SlugWord(k); }).filter(Boolean);
+      if (!kws.length) { out.value = ""; info.textContent = "Enter at least one keyword."; return; }
+      var n = parseInt(count.value, 10) || 10;
+      var tags = [];
+      function add(t) {
+        if (!t) return;
+        if (style.value === "camel") t = t.replace(/(^|_)([a-z])/g, function (m, p, c) { return c.toUpperCase(); });
+        t = "#" + t;
+        if (tags.indexOf(t) === -1) tags.push(t);
+      }
+      kws.forEach(function (k) { add(k); });
+      var i = 0;
+      while (tags.length < n && i < SUFFIX.length * kws.length) {
+        var k = kws[i % kws.length], s = SUFFIX[Math.floor(i / kws.length)];
+        add(k + s);
+        i++;
+      }
+      i = 0;
+      while (tags.length < n && kws.length > 1) {
+        add(kws[i % kws.length] + kws[(i + 1) % kws.length]);
+        i++;
+        if (i > 50) break;
+      }
+      out.value = tags.slice(0, n).join(" ");
+      info.textContent = tags.slice(0, n).length + " hashtag(s) from " + kws.length + " keyword(s).";
+    }
+    kwIn.addEventListener("input", gen);
+    [count, style].forEach(function (e) { e.addEventListener("change", gen); });
+    gen();
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Generate", "btn-primary", gen));
+    row.appendChild(window.TK.button("Copy hashtags", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+  registerTool("post-idea-generator", function (box) {
+    var topic = window.TK.input("text", "Topic or niche", "home coffee brewing");
+    box.appendChild(window.TK.field("Topic / niche", topic));
+    var fmt = document.createElement("select"); fmt.className = "input";
+    [["any", "Any format"], ["tip", "Tip"], ["howto", "How-to"], ["story", "Story"], ["question", "Question"], ["list", "List"], ["myth", "Myth vs fact"], ["behind", "Behind the scenes"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; fmt.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Format", fmt));
+    var count = document.createElement("select"); count.className = "input";
+    [["5", "5 ideas"], ["10", "10 ideas"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; count.appendChild(el);
+    });
+    box.appendChild(window.TK.field("How many", count));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Template-based, not AI: ideas are filled-in sentence patterns, not original writing. Use them as starting points and rewrite them in your own voice before posting."));
+    var TEMPLATES = {
+      tip: ["3 small {t} habits that make a big difference", "The one {t} tip I wish I knew earlier", "Stop doing this {t} mistake — do this instead", "A 60-second {t} tip you can try today", "The easiest way to improve your {t} this week"],
+      howto: ["How to start with {t} (no experience needed)", "How I do {t} in 5 simple steps", "How to get better at {t} without spending money", "A beginner's guide to {t}", "How to fix the most common {t} problem"],
+      story: ["The day {t} went completely wrong — and what I learned", "My first attempt at {t}: what happened", "Why I started {t} and why I still do it", "A {t} story I have never told before", "What {t} taught me about patience"],
+      question: ["What is your biggest {t} struggle right now?", "Hot take: is {t} overrated or underrated?", "What would you tell a beginner about {t}?", "Which {t} tool could you not live without?", "Do you prefer {t} in the morning or at night?"],
+      list: ["5 {t} tools worth trying", "7 {t} mistakes beginners make", "10 {t} ideas for this weekend", "My top 3 {t} resources, ranked", "5 signs you are getting good at {t}"],
+      myth: ["Myth: {t} is only for experts. Fact: …", "3 {t} myths, busted", "Everyone says {t} is expensive. It is not — here is why", "The biggest {t} myth I believed for years", "Myth vs fact: does {t} really work?"],
+      behind: ["A look behind the scenes of my {t} setup", "What my {t} workspace really looks like", "The messy middle of my {t} process", "How I plan my {t} week", "The tools behind my {t} routine"]
+    };
+    function gen() {
+      var t = topic.value.trim() || "your topic";
+      var n = parseInt(count.value, 10) || 5;
+      var pool = [];
+      var cats = fmt.value === "any" ? Object.keys(TEMPLATES) : [fmt.value];
+      cats.forEach(function (c) { TEMPLATES[c].forEach(function (tpl) { pool.push(tpl); }); });
+      var ideas = [], used = {};
+      var seed = 0; t.split("").forEach(function (ch) { seed += ch.charCodeAt(0); });
+      var idx = seed % pool.length;
+      while (ideas.length < n && ideas.length < pool.length) {
+        var tpl = pool[idx % pool.length];
+        if (!used[tpl]) { used[tpl] = true; ideas.push(tpl.split("{t}").join(t)); }
+        idx++;
+      }
+      out.innerHTML = "<ol>" + ideas.map(function (s) { return "<li>" + window.TK.escapeHtml(s) + "</li>"; }).join("") + "</ol>";
+      out.hidden = false;
+    }
+    topic.addEventListener("input", gen);
+    [fmt, count].forEach(function (e) { e.addEventListener("change", gen); });
+    gen();
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("New ideas", "btn-primary", gen));
+    row.appendChild(window.TK.button("Copy ideas", "", function () {
+      var items = out.querySelectorAll("li");
+      if (!items.length) return window.TK.toast(window.t("needText"));
+      var txt = Array.from(items).map(function (li, i) { return (i + 1) + ". " + li.textContent; }).join("\n");
+      window.TK.copyText(txt);
+    }));
+    box.appendChild(row);
+  });
+})();

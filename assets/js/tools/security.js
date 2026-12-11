@@ -492,3 +492,176 @@
     box.appendChild(window.TK.note("A checklist, not a guarantee: if money was taken or your identity was used, contact your bank and the police. This page remembers nothing — ticked boxes disappear when you reload."));
   });
 })();
+
+/* Batch 8 — Security: data-leak self-assessment + privacy settings checklist. */
+"use strict";
+(function () {
+  var B8_QUESTIONS = [
+    { q: "Do you reuse the same password on more than one important account?", w: 3, tip: "One leaked password then opens every account that shares it. Give every important account its own password (a password manager helps)." },
+    { q: "Is your full date of birth visible on a public profile?", w: 2, tip: "Birthdates are a favourite identity-theft ingredient. Hide the year, or remove it from public profiles." },
+    { q: "Do you log in to accounts on public Wi-Fi without a VPN?", w: 2, tip: "Public Wi-Fi can be watched. Avoid logging in to email or banking on it, or use a VPN you trust." },
+    { q: "Is your phone number posted publicly (bio, ad, forum signature)?", w: 2, tip: "A public number invites SIM-swap attempts and spam. Share it privately, not in a bio." },
+    { q: "Have you ever clicked a link in an unexpected message and logged in?", w: 3, tip: "That is exactly how phishing works. Next time, open the real site yourself by typing its address." },
+    { q: "Is two-factor authentication OFF on your email account?", w: 3, tip: "Email is the key to every other account (password resets go there). Turn 2FA on for email first." },
+    { q: "Do you have old accounts you no longer use, still holding your data?", w: 1, tip: "Every forgotten account is a door you cannot watch. Delete accounts you no longer need." },
+    { q: "Do your photos usually carry location tags or visible street signs?", w: 1, tip: "Photos can reveal where you live or work. Turn off location tagging before posting from home." }
+  ];
+  /* Pure helper (also unit-tested): score answers (true = risky) into 0–100. */
+  function b8LeakScore(answers) {
+    var total = 0, got = 0;
+    B8_QUESTIONS.forEach(function (q, i) { total += q.w; if (answers[i]) got += q.w; });
+    return { score: total ? Math.round(got / total * 100) : 0, max: total };
+  }
+  registerTool("data-leak-assessment", function (box) {
+    var answers = B8_QUESTIONS.map(function () { return false; });
+    var list = window.TK.el("div", ""); box.appendChild(list);
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Guidance only — not a security audit. Answer honestly; nothing is stored or sent anywhere, and the score is a rough exposure gauge, not a verdict."));
+    B8_QUESTIONS.forEach(function (q, i) {
+      var lab = window.TK.el("label", "field");
+      var cb = document.createElement("input"); cb.type = "checkbox";
+      cb.addEventListener("change", function () { answers[i] = cb.checked; });
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(" " + (i + 1) + ". " + q.q));
+      list.appendChild(lab);
+    });
+    box.appendChild(window.TK.button("Calculate my exposure score", "btn-primary", function () {
+      var r = b8LeakScore(answers);
+      var level = r.score < 25 ? "Low exposure" : r.score < 55 ? "Medium exposure" : "High exposure";
+      var risky = B8_QUESTIONS.filter(function (_, i) { return answers[i]; });
+      out.innerHTML = "<p><b>Exposure score: " + r.score + " / 100 — " + level + "</b></p>" +
+        "<div class='meter' style='margin-top:10px'><i style='width:" + r.score + "%'></i></div>" +
+        (risky.length
+          ? "<p>Things to fix first:</p><ul>" + risky.map(function (q) { return "<li><b>" + window.TK.escapeHtml(q.q) + "</b><br><span class='note'>" + window.TK.escapeHtml(q.tip) + "</span></li>"; }).join("") + "</ul>"
+          : "<p class='note'>No risky answers — good habits. The highest-value habit is still unique passwords + 2FA on email.</p>");
+      out.hidden = false;
+    }));
+  });
+  var B8_PRIVACY = {
+    "Google": ["Ad personalisation is off (myadcenter.google.com)", "Location History is off or auto-deleted", "Web & App Activity is off or auto-deleted", "YouTube watch/search history is paused or auto-deleted", "Third-party sign-ins reviewed and unused ones removed"],
+    "Facebook": ["Profile visibility is Friends, not Public", "“Do you want search engines to link to your profile?” is off", "Ad preferences reviewed (no sensitive interests kept)", "Apps and websites connected to Facebook reviewed", "Face recognition / tag suggestions reviewed"],
+    "Instagram": ["Account is private (or you accept it being public)", "Activity status is off if you want it off", "Story sharing / re-sharing settings reviewed", "Apps and websites connected reviewed", "“Similar account suggestions” reviewed"],
+    "X (Twitter)": ["Protected posts considered (or accepted as public)", "Location info is not added to posts", "Photo tagging is limited to people you follow", "Ad personalisation / data sharing reviewed", "Discoverability by email/phone is off if you want it off"],
+    "LinkedIn": ["Profile viewing is set to private mode if you prefer", "“Share profile updates” reviewed", "Data sharing with third parties reviewed", "Who can see your connections is limited"],
+    "WhatsApp": ["Two-step verification is ON", "Last seen / profile photo visibility is limited", "Read receipts reviewed (off = you cannot see others' either)", "Groups: only contacts can add you", "Disappearing messages considered for sensitive chats"]
+  };
+  registerTool("privacy-settings-checklist", function (box) {
+    var KEY = "tk_privacy_checklist";
+    var svc = document.createElement("select"); svc.className = "input";
+    Object.keys(B8_PRIVACY).forEach(function (p) { var o = document.createElement("option"); o.value = p; o.textContent = p; svc.appendChild(o); });
+    box.appendChild(window.TK.field("Service", svc));
+    var prog = window.TK.el("p", "note"); box.appendChild(prog);
+    var list = window.TK.el("div", "result"); list.hidden = false; box.appendChild(list);
+    box.appendChild(window.TK.note("Menus move and get renamed — if a setting has moved, search the app's settings for its name. Checked boxes are saved in this browser only (localStorage)."));
+    function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
+    function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+    function render() {
+      var steps = B8_PRIVACY[svc.value] || [];
+      var saved = load()[svc.value] || {};
+      var done = steps.filter(function (_, i) { return saved[i]; }).length;
+      prog.textContent = done + " of " + steps.length + " reviewed for " + svc.value + ".";
+      list.innerHTML = steps.map(function (s, i) {
+        return "<label style='display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)'><input type='checkbox' data-step='" + i + "' " + (saved[i] ? "checked" : "") + " style='margin-top:3px'><span>" + window.TK.escapeHtml(s) + "</span></label>";
+      }).join("");
+      list.querySelectorAll("[data-step]").forEach(function (c) {
+        c.addEventListener("change", function () {
+          var all = load(); all[svc.value] = all[svc.value] || {};
+          all[svc.value][+c.getAttribute("data-step")] = c.checked;
+          save(all); render();
+        });
+      });
+    }
+    svc.addEventListener("change", render);
+    render();
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Reset this service", "", function () { var all = load(); delete all[svc.value]; save(all); render(); }));
+    row.appendChild(window.TK.button("Print checklist", "", function () { window.print(); }));
+    box.appendChild(row);
+  });
+})();
+
+/* Batch 9 — Security: file encryptor/decryptor + random PIN generator (WebCrypto, local only). */
+"use strict";
+(function () {
+  async function b9DeriveKey(password, salt) {
+    var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: 100000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  registerTool("file-encryptor", function (box) {
+    var file = null, info = window.TK.el("span", "note");
+    var inp = window.TK.fileInput(null, false);
+    box.appendChild(window.TK.button(window.t("chooseFile"), "btn-primary", function () { inp.click(); })); box.appendChild(info);
+    var pw = window.TK.input("password", "Password (you will need it to decrypt)");
+    box.appendChild(window.TK.field("Password", pw));
+    var mode = document.createElement("select"); mode.className = "input";
+    [["enc", "Encrypt this file → .enc"], ["dec", "Decrypt a .enc file"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; mode.appendChild(el);
+    });
+    box.appendChild(window.TK.field("Mode", mode));
+    box.appendChild(window.TK.note("AES-256-GCM with PBKDF2 (100,000 rounds, SHA-256). The encrypted file starts with a 16-byte salt and a 12-byte IV, then the ciphertext. Lose the password and the file is unrecoverable — by design — and Utilix never sees the password or the file."));
+    inp.addEventListener("change", function () {
+      file = inp.files[0];
+      if (file) info.textContent = file.name + " — " + window.TK.fmtBytes(file.size) + ". Enter a password, then run.";
+    });
+    box.appendChild(window.TK.button("Run", "btn-primary", async function () {
+      if (!file) return window.TK.toast(window.t("needFile"));
+      if (!pw.value) return window.TK.toast("Enter a password first.");
+      try {
+        var data = new Uint8Array(await window.TK.readFileAsArrayBuffer(file));
+        if (mode.value === "enc") {
+          var salt = crypto.getRandomValues(new Uint8Array(16));
+          var iv = crypto.getRandomValues(new Uint8Array(12));
+          var key = await b9DeriveKey(pw.value, salt);
+          var ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, data));
+          var out = new Uint8Array(28 + ct.length);
+          out.set(salt, 0); out.set(iv, 16); out.set(ct, 28);
+          window.TK.downloadBlob(new Blob([out], { type: "application/octet-stream" }), file.name + ".enc");
+          info.textContent = "Encrypted — downloaded as " + file.name + ".enc. Keep the password safe.";
+        } else {
+          if (data.length < 29) { info.textContent = "This file is too small to be an encrypted file from this tool."; return; }
+          var salt2 = data.slice(0, 16), iv2 = data.slice(16, 28), ct2 = data.slice(28);
+          var key2 = await b9DeriveKey(pw.value, salt2);
+          var plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv2 }, key2, ct2);
+          var name = file.name.replace(/\.enc$/i, "") || "decrypted";
+          window.TK.downloadBlob(new Blob([plain], { type: "application/octet-stream" }), name);
+          info.textContent = "Decrypted — downloaded as " + name + ".";
+        }
+      } catch (e) {
+        info.textContent = mode.value === "dec"
+          ? "Decryption failed — wrong password, or this file was not encrypted by this tool."
+          : "Encryption failed: " + e.message;
+      }
+    }));
+  });
+  registerTool("pin-generator", function (box) {
+    var len = document.createElement("select"); len.className = "input";
+    [["4", "4 digits"], ["6", "6 digits"], ["8", "8 digits"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; if (o[0] === "6") el.selected = true; len.appendChild(el);
+    });
+    box.appendChild(window.TK.field("PIN length", len));
+    var count = document.createElement("select"); count.className = "input";
+    [["1", "1 PIN"], ["5", "5 PINs"], ["10", "10 PINs"]].forEach(function (o) {
+      var el = document.createElement("option"); el.value = o[0]; el.textContent = o[1]; count.appendChild(el);
+    });
+    box.appendChild(window.TK.field("How many", count));
+    var out = window.TK.el("div", "result"); out.hidden = true; box.appendChild(out);
+    box.appendChild(window.TK.note("Digits come from crypto.getRandomValues, so every digit — including a leading zero — is equally likely. A PIN alone is not strong security: it only protects a lock or code when combined with a limit on wrong tries."));
+    function gen() {
+      var n = parseInt(len.value, 10) || 6, c = parseInt(count.value, 10) || 1;
+      var pins = [];
+      for (var i = 0; i < c; i++) {
+        var digits = crypto.getRandomValues(new Uint8Array(n));
+        pins.push(Array.from(digits).map(function (d) { return String(d % 10); }).join(""));
+      }
+      out.innerHTML = pins.map(function (p) { return "<p style='font-size:22px;letter-spacing:6px;font-weight:700'>" + p + "</p>"; }).join("");
+      out.hidden = false;
+      out._pins = pins;
+    }
+    gen();
+    [len, count].forEach(function (e) { e.addEventListener("change", gen); });
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("New PIN(s)", "btn-primary", gen));
+    row.appendChild(window.TK.button("Copy", "", function () { if (out._pins) window.TK.copyText(out._pins.join("\n")); }));
+    box.appendChild(row);
+  });
+})();

@@ -636,3 +636,218 @@
     });
   });
 })();
+
+/* Batch 8 — Data: JSON array sorter + CSV column extractor. */
+"use strict";
+(function () {
+  /* Local quote-aware CSV parser (this file defines one per batch IIFE). */
+  function b8ParseCsv(text) {
+    var rows = [], row = [], cur = "", q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ",") { row.push(cur); cur = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+      else cur += c;
+    }
+    if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(function (r) { return !(r.length === 1 && r[0] === ""); });
+  }
+  /* Pure helper (also unit-tested): quote one CSV cell. */
+  function b8CsvEscape(cell) {
+    cell = String(cell == null ? "" : cell);
+    return /[",\n\r]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
+  }
+  /* Pure helper (also unit-tested): sort an array of objects by a field. Missing values go last. */
+  function b8SortRows(arr, field, dir) {
+    var d = dir === "desc" ? -1 : 1;
+    return arr.slice().sort(function (a, b) {
+      var x = a ? a[field] : undefined, y = b ? b[field] : undefined;
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      if (typeof x === "number" && typeof y === "number") return (x - y) * d;
+      return String(x).localeCompare(String(y)) * d;
+    });
+  }
+  registerTool("data-sorter", function (box) {
+    var ta = window.TK.textarea(8, '[{"name": "Grace", "age": 28}, {"name": "Ada", "age": 36}]');
+    box.appendChild(window.TK.field("JSON input — an array of objects", ta));
+    var field = window.TK.input("text", "Field to sort by, e.g. age", "age");
+    var dir = document.createElement("select"); dir.className = "input";
+    [["asc", "Ascending"], ["desc", "Descending"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; dir.appendChild(o); });
+    var g = window.TK.el("div", "row2");
+    g.appendChild(window.TK.field("Sort field", field)); g.appendChild(window.TK.field("Direction", dir)); box.appendChild(g);
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("Sorted JSON", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Numbers sort numerically, text sorts alphabetically; items missing the field go last. The original order of equal items is kept."));
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Sort", "btn-primary", function () {
+      var f = field.value.trim();
+      if (!f) return window.TK.toast("Enter a field name first.");
+      try {
+        var parsed = JSON.parse(ta.value);
+        if (!Array.isArray(parsed)) throw new Error("The JSON must be an array.");
+        out.value = JSON.stringify(b8SortRows(parsed, f, dir.value), null, 2);
+        info.textContent = parsed.length + " item(s) sorted by “" + f + "” (" + dir.value + ").";
+      } catch (e) { info.textContent = "Invalid JSON: " + e.message; }
+    }));
+    row.appendChild(window.TK.button(window.t("copy"), "", function () { if (out.value) window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button(window.t("download") + " JSON", "", function () { if (out.value) window.TK.downloadText(out.value, "sorted.json", "application/json"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+  registerTool("csv-column-extractor", function (box) {
+    var ta = window.TK.textarea(8, "name,age,city\nAda,36,London\nGrace,28,Paris");
+    box.appendChild(window.TK.field("CSV input (first row = headers)", ta));
+    var mode = document.createElement("select"); mode.className = "input";
+    [["keep", "Keep checked columns"], ["drop", "Drop checked columns"]].forEach(function (p) { var o = document.createElement("option"); o.value = p[0]; o.textContent = p[1]; mode.appendChild(o); });
+    box.appendChild(window.TK.field("Mode", mode));
+    var cols = window.TK.el("div", ""); box.appendChild(cols);
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("Result CSV", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Quoted cells (commas and quotes inside \"…\") are handled. The header row decides the columns — every row keeps the same column order."));
+    function drawCols() {
+      cols.innerHTML = "";
+      try {
+        var rows = b8ParseCsv(ta.value);
+        if (!rows.length) return;
+        rows[0].forEach(function (h, i) {
+          var lab = window.TK.el("label", "field");
+          var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.setAttribute("data-col", i);
+          lab.appendChild(cb); lab.appendChild(document.createTextNode(" " + (h || "(column " + (i + 1) + ")")));
+          cols.appendChild(lab);
+        });
+      } catch (e) { /* wait for valid input */ }
+    }
+    ta.addEventListener("input", drawCols);
+    drawCols();
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Extract", "btn-primary", function () {
+      try {
+        var rows = b8ParseCsv(ta.value);
+        if (rows.length < 1) return window.TK.toast(window.t("needText"));
+        var checked = {};
+        cols.querySelectorAll("[data-col]").forEach(function (c) { checked[+c.getAttribute("data-col")] = c.checked; });
+        var keep = rows[0].map(function (_, i) { return mode.value === "keep" ? !!checked[i] : !checked[i]; });
+        if (!keep.some(Boolean)) { info.textContent = "Nothing left — every column would be removed."; out.value = ""; return; }
+        var text = rows.map(function (r) {
+          return r.filter(function (_, i) { return keep[i]; }).map(b8CsvEscape).join(",");
+        }).join("\n");
+        out.value = text;
+        info.textContent = keep.filter(Boolean).length + " of " + rows[0].length + " column(s) kept, " + rows.length + " row(s).";
+      } catch (e) { info.textContent = "Could not parse this CSV: " + e.message; }
+    }));
+    row.appendChild(window.TK.button(window.t("copy"), "", function () { if (out.value) window.TK.copyText(out.value); }));
+    row.appendChild(window.TK.button(window.t("download") + " CSV", "", function () { if (out.value) window.TK.downloadText(out.value, "extracted.csv", "text/csv;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+})();
+
+/* Batch 9 — Data: JSON to TSV + CSV to XML (fully client-side). */
+"use strict";
+(function () {
+  /* Pure helper (also unit-tested): minimal CSV parser — quoted fields, "" escapes, CRLF. */
+  function b9ParseCsv(text) {
+    var rows = [], row = [], cur = "", inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (inQ) {
+        if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+        else cur += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ",") { row.push(cur); cur = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cur); cur = ""; rows.push(row); row = [];
+      } else cur += c;
+    }
+    if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(function (r) { return !(r.length === 1 && r[0] === ""); });
+  }
+  function b9XmlEscape(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function b9XmlName(s) {
+    var n = String(s || "").trim().replace(/[^A-Za-z0-9_.-]/g, "_");
+    if (!/^[A-Za-z_]/.test(n)) n = "field_" + n;
+    return n || "field";
+  }
+  registerTool("json-to-tsv", function (box) {
+    var ta = window.TK.textarea(8, '[{"name": "Ada", "age": 36}, {"name": "Grace", "age": 28}]');
+    box.appendChild(window.TK.field("JSON — an array of objects (or one object)", ta));
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("TSV output", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Headers are the union of all object keys, in first-seen order. Tabs and line breaks inside a value become a single space, so the table stays aligned — that is a deliberate, visible loss."));
+    function convert() {
+      var raw = ta.value.trim();
+      if (!raw) { out.value = ""; info.textContent = ""; return; }
+      try {
+        var data = JSON.parse(raw);
+        if (!Array.isArray(data)) data = [data];
+        if (!data.length) { out.value = ""; info.textContent = "Empty array — nothing to convert."; return; }
+        var keys = [];
+        data.forEach(function (o) {
+          if (o && typeof o === "object" && !Array.isArray(o)) Object.keys(o).forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k); });
+        });
+        if (!keys.length) { out.value = ""; info.textContent = "No objects with keys found."; return; }
+        var lines = [keys.join("\t")];
+        data.forEach(function (o) {
+          lines.push(keys.map(function (k) {
+            var v = o ? o[k] : undefined;
+            if (v == null) v = "";
+            else if (typeof v === "object") v = JSON.stringify(v);
+            else v = String(v);
+            return v.replace(/[\t\r\n]+/g, " ");
+          }).join("\t"));
+        });
+        out.value = lines.join("\n");
+        info.textContent = data.length + " row(s), " + keys.length + " column(s).";
+      } catch (e) { out.value = ""; info.textContent = "Invalid JSON: " + e.message; }
+    }
+    ta.addEventListener("input", convert);
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Convert", "btn-primary", convert));
+    row.appendChild(window.TK.button("Copy TSV", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+    row.appendChild(window.TK.button(window.t("download") + " .tsv", "", function () { if (out.value) window.TK.downloadText(out.value, "data.tsv", "text/tab-separated-values;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+  registerTool("csv-to-xml", function (box) {
+    var ta = window.TK.textarea(8, "name,age\nAda,36\nGrace,28");
+    box.appendChild(window.TK.field("CSV text (first row = headers)", ta));
+    var rootIn = window.TK.input("text", "Root element", "rows"); rootIn.value = "rows";
+    var rowIn = window.TK.input("text", "Row element", "row"); rowIn.value = "row";
+    var g = window.TK.el("div", "row2");
+    g.appendChild(window.TK.field("Root element name", rootIn)); g.appendChild(window.TK.field("Row element name", rowIn)); box.appendChild(g);
+    var out = window.TK.textarea(8, ""); out.readOnly = true; box.appendChild(window.TK.field("XML output", out));
+    var info = window.TK.el("span", "note"); box.appendChild(info);
+    box.appendChild(window.TK.note("Output uses elements only — no attributes. A header that is not a valid XML name (spaces, digits first, symbols) becomes field, field_2, … so the result is always well-formed."));
+    function convert() {
+      var raw = ta.value.trim();
+      if (!raw) { out.value = ""; info.textContent = ""; return; }
+      var rows = b9ParseCsv(raw);
+      if (rows.length < 2) { out.value = ""; info.textContent = "Need at least a header row and one data row."; return; }
+      var root = b9XmlName(rootIn.value), rowEl = b9XmlName(rowIn.value);
+      var headers = rows[0].map(function (h, i) { return b9XmlName(h) || ("field_" + (i + 1)); });
+      var seen = {};
+      headers = headers.map(function (h) { if (seen[h]) { seen[h]++; return h + "_" + seen[h]; } seen[h] = 1; return h; });
+      var lines = ['<?xml version="1.0" encoding="UTF-8"?>', "<" + root + ">"];
+      for (var i = 1; i < rows.length; i++) {
+        lines.push("  <" + rowEl + ">");
+        for (var j = 0; j < headers.length; j++) {
+          var v = rows[i][j] == null ? "" : rows[i][j];
+          lines.push("    <" + headers[j] + ">" + b9XmlEscape(v) + "</" + headers[j] + ">");
+        }
+        lines.push("  </" + rowEl + ">");
+      }
+      lines.push("</" + root + ">");
+      out.value = lines.join("\n");
+      info.textContent = (rows.length - 1) + " row(s), " + headers.length + " column(s).";
+    }
+    ta.addEventListener("input", convert);
+    [rootIn, rowIn].forEach(function (e) { e.addEventListener("input", convert); });
+    var row = window.TK.el("div", "actions");
+    row.appendChild(window.TK.button("Convert", "btn-primary", convert));
+    row.appendChild(window.TK.button("Copy XML", "", function () { if (out.value) window.TK.copyText(out.value); else window.TK.toast(window.t("needText")); }));
+    row.appendChild(window.TK.button(window.t("download") + " .xml", "", function () { if (out.value) window.TK.downloadText(out.value, "data.xml", "text/xml;charset=utf-8"); else window.TK.toast(window.t("needText")); }));
+    box.appendChild(row);
+  });
+})();

@@ -3351,7 +3351,923 @@
         "en": "srt subtitle viewer captions search",
         "ar": "srt ترجمة عارض تسميات بحث"
       }
+    },
+    {
+      "slug": "image-color-picker",
+      "cat": "images",
+      "icon": "●",
+      "match": [
+        "image/"
+      ],
+      "name": {
+        "en": "Image Colour Picker",
+        "ar": "منتقي الألوان من صورة"
+      },
+      "desc": {
+        "en": "Click any pixel of an image and get its HEX, RGB and HSL values.",
+        "ar": "انقر أي بكسل في صورة واحصل على قيم HEX و RGB و HSL."
+      },
+      "kw": {
+        "en": "color picker pixel eyedropper hex rgb image",
+        "ar": "لون منتقي بكسل صورة hex"
+      }
+    },
+    {
+      "slug": "image-format-info",
+      "cat": "images",
+      "icon": "ℹ",
+      "match": [
+        "image/"
+      ],
+      "name": {
+        "en": "Image Format Info",
+        "ar": "معلومات تنسيق الصورة"
+      },
+      "desc": {
+        "en": "Dimensions, MIME type, bit depth and colour type, read from the file header.",
+        "ar": "الأبعاد ونوع MIME وعمق البت ونوع اللون، من ترويسة الملف."
+      },
+      "kw": {
+        "en": "image format info dimensions bit depth colour type header",
+        "ar": "صورة تنسيق معلومات أبعاد عمق لون ترويسة"
+      }
+    },
+    {
+      "slug": "pdf-annotation-counter",
+      "cat": "pdf",
+      "icon": "☰",
+      "match": [
+        "application/pdf",
+        ".pdf"
+      ],
+      "name": {
+        "en": "PDF Annotation Counter",
+        "ar": "عدّاد تعليقات PDF"
+      },
+      "desc": {
+        "en": "Count the annotations in a PDF by type, page by page.",
+        "ar": "احسب التعليقات في PDF حسب النوع، صفحة صفحة."
+      },
+      "kw": {
+        "en": "pdf annotation count highlight comment link note",
+        "ar": "pdf تعليق عد تمييز ملاحظة رابط"
+      }
+    },
+    {
+      "slug": "pdf-word-cloud",
+      "cat": "pdf",
+      "icon": "☁",
+      "match": [
+        "application/pdf",
+        ".pdf"
+      ],
+      "name": {
+        "en": "PDF Word Cloud",
+        "ar": "سحابة كلمات PDF"
+      },
+      "desc": {
+        "en": "The most frequent words in a PDF's text layer, as a ranked list (approximate).",
+        "ar": "أكثر الكلمات تكراراً في طبقة نص PDF كقائمة مرتّبة (تقريبي)."
+      },
+      "kw": {
+        "en": "pdf word cloud frequent words text",
+        "ar": "pdf سحابة كلمات متكرر نص"
+      }
+    },
+    {
+      "slug": "data-sorter",
+      "cat": "data",
+      "icon": "⇅",
+      "match": [
+        "application/json",
+        ".json"
+      ],
+      "name": {
+        "en": "Data Sorter (JSON Array)",
+        "ar": "مرتّب البيانات JSON"
+      },
+      "desc": {
+        "en": "Sort a JSON array of objects by any field, ascending or descending.",
+        "ar": "رتّب مصفوفة JSON من الكائنات حسب أي حقل، تصاعدياً أو تنازلياً."
+      },
+      "kw": {
+        "en": "sort json array field order data",
+        "ar": "فرز json مصفوفة حقل ترتيب بيانات"
+      }
+    },
+    {
+      "slug": "csv-column-extractor",
+      "cat": "data",
+      "icon": "▦",
+      "match": [
+        "text/csv",
+        ".csv"
+      ],
+      "name": {
+        "en": "CSV Column Extractor",
+        "ar": "مستخرج أعمدة CSV"
+      },
+      "desc": {
+        "en": "Keep or drop chosen columns from a CSV and download the result.",
+        "ar": "أبقِ أو احذف أعمدة مختارة من CSV ونزّل النتيجة."
+      },
+      "kw": {
+        "en": "csv columns extract keep drop fields",
+        "ar": "csv أعمدة استخراج إبقاء حذف حقول"
+      }
+    },
+    {
+      "slug": "html-minifier",
+      "cat": "developer",
+      "icon": "≡",
+      "match": [
+        ".html",
+        ".htm"
+      ],
+      "name": {
+        "en": "HTML Minifier",
+        "ar": "مصغّر HTML"
+      },
+      "desc": {
+        "en": "Shrink HTML by stripping comments and collapsing whitespace (safe subset — see limits).",
+        "ar": "صغّر HTML بحذف التعليقات وتقليص المسافات (مجموعة آمنة — انظر الحدود)."
+      },
+      "kw": {
+        "en": "html minify compress shrink whitespace",
+        "ar": "html تصغير ضغط مسافات"
+      }
+    },
+    {
+      "slug": "toml-to-json",
+      "cat": "developer",
+      "icon": "⇄",
+      "match": [
+        ".toml"
+      ],
+      "name": {
+        "en": "TOML to JSON",
+        "ar": "TOML إلى JSON"
+      },
+      "desc": {
+        "en": "Convert a TOML subset (tables, key=value, arrays) into JSON.",
+        "ar": "حوّل مجموعة فرعية من TOML (جداول ومفاتيح وقوائم) إلى JSON."
+      },
+      "kw": {
+        "en": "toml json convert config parse",
+        "ar": "toml json تحويل إعدادات"
+      }
+    },
+    {
+      "slug": "word-scrambler",
+      "cat": "text",
+      "icon": "⇄",
+      "match": [],
+      "name": {
+        "en": "Word Scrambler",
+        "ar": "مُبعثر الكلمات"
+      },
+      "desc": {
+        "en": "Shuffle the letters of every word — keep the first and last letters, or scramble fully.",
+        "ar": "اخلط أحرف كل كلمة — مع الإبقاء على أول حرف وآخره، أو خلط كامل."
+      },
+      "kw": {
+        "en": "scramble words letters shuffle anagram game",
+        "ar": "بعثرة كلمات أحرف خلط لعبة"
+      }
+    },
+    {
+      "slug": "speech-to-text",
+      "cat": "text",
+      "icon": "♪",
+      "match": [],
+      "name": {
+        "en": "Speech to Text",
+        "ar": "تحويل الكلام إلى نص"
+      },
+      "desc": {
+        "en": "Dictate with your browser's speech recognition (Chrome/Edge — see note).",
+        "ar": "أملِ صوتك مع التعرف على الكلام في متصفحك (كروم/إيدج — انظر الملاحظة)."
+      },
+      "kw": {
+        "en": "speech text dictate voice recognition transcribe microphone",
+        "ar": "كلام نص إملاء صوت تعرف ميكروفون"
+      }
+    },
+    {
+      "slug": "css-filter-generator",
+      "cat": "design",
+      "icon": "◑",
+      "match": [
+        "image/"
+      ],
+      "name": {
+        "en": "CSS Filter Generator",
+        "ar": "مولّد مرشحات CSS"
+      },
+      "desc": {
+        "en": "Build a CSS filter visually — blur, brightness, contrast, hue — with a live preview.",
+        "ar": "أنشئ مرشح CSS بصرياً — ضبابية وسطوع وتباين ودرجة لون — مع معاينة حية."
+      },
+      "kw": {
+        "en": "css filter blur brightness contrast hue saturate",
+        "ar": "css مرشح ضبابية سطوع تباين لون"
+      }
+    },
+    {
+      "slug": "css-variable-generator",
+      "cat": "design",
+      "icon": "≡",
+      "match": [],
+      "name": {
+        "en": "CSS Variable Generator",
+        "ar": "مولّد متغيرات CSS"
+      },
+      "desc": {
+        "en": "Define design tokens (colours, spacing) and export them as :root CSS variables.",
+        "ar": "حدّد رموز التصميم (ألوان ومسافات) وصدّرها كمتغيرات CSS في :root."
+      },
+      "kw": {
+        "en": "css variables tokens design root custom properties",
+        "ar": "css متغيرات رموز تصميم جذر خصائص"
+      }
+    },
+    {
+      "slug": "file-size-formatter",
+      "cat": "files",
+      "icon": "123",
+      "match": [],
+      "name": {
+        "en": "File Size Formatter",
+        "ar": "منسّق أحجام الملفات"
+      },
+      "desc": {
+        "en": "Show a batch of files in human-readable sizes (B / KB / MB / GB), with totals.",
+        "ar": "اعرض دفعة ملفات بأحجام مقروءة (بايت / ك.ب / م.ب / غ.ب) مع المجاميع."
+      },
+      "kw": {
+        "en": "file size format bytes kb mb gb human",
+        "ar": "ملف حجم تنسيق بايت كيلوبايت ميغابايت"
+      }
+    },
+    {
+      "slug": "file-modified-sorter",
+      "cat": "files",
+      "icon": "⇅",
+      "match": [],
+      "name": {
+        "en": "File Last-Modified Sorter",
+        "ar": "مرتّب الملفات حسب التعديل"
+      },
+      "desc": {
+        "en": "Sort a batch of files by their last-modified date, newest or oldest first.",
+        "ar": "رتّب دفعة ملفات حسب تاريخ آخر تعديل، من الأحدث أو الأقدم."
+      },
+      "kw": {
+        "en": "files sort modified date newest oldest",
+        "ar": "ملفات فرز تعديل تاريخ أحدث أقدم"
+      }
+    },
+    {
+      "slug": "coin-flip",
+      "cat": "utilities",
+      "icon": "◐",
+      "match": [],
+      "name": {
+        "en": "Coin Flip",
+        "ar": "رمي العملة"
+      },
+      "desc": {
+        "en": "Flip a crypto-random coin — heads or tails — with a flip history.",
+        "ar": "ارمِ عملة عشوائية آمنة — صورة أو كتابة — مع سجل رميات."
+      },
+      "kw": {
+        "en": "coin flip heads tails random",
+        "ar": "عملة رمي صورة كتابة عشوائي"
+      }
+    },
+    {
+      "slug": "random-name-generator",
+      "cat": "utilities",
+      "icon": "☺",
+      "match": [],
+      "name": {
+        "en": "Random Name Generator",
+        "ar": "مولّد الأسماء العشوائية"
+      },
+      "desc": {
+        "en": "Generate random first + last names from local lists, for placeholders and tests.",
+        "ar": "ولّد أسماء أولى وأخيرة عشوائية من قوائم محلية، للعناصر المؤقتة والاختبارات."
+      },
+      "kw": {
+        "en": "random name generator fake placeholder person",
+        "ar": "عشوائي اسم مولد وهمي شخص"
+      }
+    },
+    {
+      "slug": "unit-price-calculator",
+      "cat": "business",
+      "icon": "÷",
+      "match": [],
+      "name": {
+        "en": "Unit Price Calculator",
+        "ar": "حاسبة سعر الوحدة"
+      },
+      "desc": {
+        "en": "Compare two products by price per 100 g / 100 ml / unit and see the cheaper one.",
+        "ar": "قارن منتجين بسعر 100 غ / 100 مل / وحدة وشاهد الأرخص."
+      },
+      "kw": {
+        "en": "unit price compare per 100g shopping cheaper",
+        "ar": "سعر وحدة مقارنة تسوق أرخص"
+      }
+    },
+    {
+      "slug": "subscription-tracker",
+      "cat": "business",
+      "icon": "≡",
+      "match": [],
+      "name": {
+        "en": "Subscription Cost Tracker",
+        "ar": "متتبّع تكاليف الاشتراكات"
+      },
+      "desc": {
+        "en": "Add your monthly subscriptions and see the yearly total (saved in this browser).",
+        "ar": "أضف اشتراكاتك الشهرية وشاهد المجموع السنوي (يُحفظ في هذا المتصفح)."
+      },
+      "kw": {
+        "en": "subscription cost monthly yearly total tracker",
+        "ar": "اشتراك تكلفة شهري سنوي مجموع متتبع"
+      }
+    },
+    {
+      "slug": "platform-comparison",
+      "cat": "social",
+      "icon": "▦",
+      "match": [],
+      "name": {
+        "en": "Platform Comparison Table",
+        "ar": "جدول مقارنة المنصات"
+      },
+      "desc": {
+        "en": "Character limits, image sizes and video lengths per platform (local table, as of 2026).",
+        "ar": "حدود الأحرف ومقاسات الصور وأطوال الفيديو لكل منصة (جدول محلي، حتى 2026)."
+      },
+      "kw": {
+        "en": "platform compare limits characters image video sizes",
+        "ar": "منصة مقارنة حدود أحرف صورة فيديو مقاسات"
+      }
+    },
+    {
+      "slug": "social-audit-checklist",
+      "cat": "social",
+      "icon": "✓",
+      "match": [],
+      "name": {
+        "en": "Social Media Audit Checklist",
+        "ar": "قائمة تدقيق حسابات التواصل"
+      },
+      "desc": {
+        "en": "A per-platform profile audit checklist — saved in this browser, printable.",
+        "ar": "قائمة تدقيق للملف الشخصي لكل منصة — تُحفظ في هذا المتصفح وقابلة للطباعة."
+      },
+      "kw": {
+        "en": "social audit checklist profile bio review",
+        "ar": "تواصل تدقيق قائمة ملف سيرة مراجعة"
+      }
+    },
+    {
+      "slug": "data-leak-assessment",
+      "cat": "security",
+      "icon": "⚠",
+      "match": [],
+      "name": {
+        "en": "Data Leak Self-Assessment",
+        "ar": "تقييم تسرّب البيانات الذاتي"
+      },
+      "desc": {
+        "en": "Answer 8 questions and get an exposure score with guidance (guidance only).",
+        "ar": "أجب عن 8 أسئلة واحصل على نتيجة تعرّض مع إرشادات (إرشاد فقط)."
+      },
+      "kw": {
+        "en": "data leak assessment exposure risk privacy quiz",
+        "ar": "بيانات تسرب تقييم تعرض خطر خصوصية"
+      }
+    },
+    {
+      "slug": "privacy-settings-checklist",
+      "cat": "security",
+      "icon": "✓",
+      "match": [],
+      "name": {
+        "en": "Privacy Settings Checklist",
+        "ar": "قائمة إعدادات الخصوصية"
+      },
+      "desc": {
+        "en": "Privacy toggles worth reviewing on Google, Facebook, Instagram, X, LinkedIn and WhatsApp.",
+        "ar": "مفاتيح خصوصية تستحق المراجعة على غوغل وفيسبوك وإنستغرام و X ولينكدإن وواتساب."
+      },
+      "kw": {
+        "en": "privacy settings checklist google facebook instagram",
+        "ar": "خصوصية إعدادات قائمة غوغل فيسبوك إنستغرام"
+      }
+    },
+    {
+      "slug": "audio-format-info",
+      "cat": "media",
+      "icon": "♪",
+      "match": [
+        "audio/"
+      ],
+      "name": {
+        "en": "Audio Bitrate / Format Info",
+        "ar": "معلومات تنسيق الصوت ومعدل البت"
+      },
+      "desc": {
+        "en": "Duration, format and an estimated bitrate for a batch of audio files.",
+        "ar": "المدة والتنسيق ومعدل بت تقديري لدفعة ملفات صوتية."
+      },
+      "kw": {
+        "en": "audio bitrate format duration mp3 wav info",
+        "ar": "صوت معدل بت تنسيق مدة معلومات"
+      }
+    },
+    {
+      "slug": "video-resolution-sorter",
+      "cat": "media",
+      "icon": "▭",
+      "match": [
+        "video/"
+      ],
+      "name": {
+        "en": "Video Resolution Sorter",
+        "ar": "مرتّب الفيديو حسب الدقة"
+      },
+      "desc": {
+        "en": "Sort a batch of videos by resolution, highest or lowest first.",
+        "ar": "رتّب دفعة فيديوهات حسب الدقة، من الأعلى أو الأدنى."
+      },
+      "kw": {
+        "en": "video resolution sort highest lowest 4k hd",
+        "ar": "فيديو دقة فرز أعلى أدنى"
+      }
+    },
+    {
+      "slug": "image-tile-splitter",
+      "cat": "images",
+      "icon": "▦",
+      "match": [
+        "image/"
+      ],
+      "name": {
+        "en": "Image Tile Splitter",
+        "ar": "مقسّم الصورة إلى بلاطات"
+      },
+      "desc": {
+        "en": "Split an image into a grid of tiles (columns × rows) and download them as a ZIP.",
+        "ar": "قسّم صورة إلى شبكة بلاطات (أعمدة × صفوف) ونزّلها ZIP."
+      },
+      "kw": {
+        "en": "split image tiles grid pieces zip slices",
+        "ar": "تقسيم صورة بلاطات شبكة أجزاء"
+      }
+    },
+    {
+      "slug": "image-average-color",
+      "cat": "images",
+      "icon": "◑",
+      "match": [
+        "image/"
+      ],
+      "name": {
+        "en": "Image Average Colour",
+        "ar": "اللون المتوسط للصورة"
+      },
+      "desc": {
+        "en": "Compute the average colour of an image and get its HEX, RGB and HSL values.",
+        "ar": "احسب اللون المتوسط لصورة واحصل على قيم HEX و RGB و HSL."
+      },
+      "kw": {
+        "en": "average color image dominant hex rgb mean",
+        "ar": "متوسط لون صورة hex"
+      }
+    },
+    {
+      "slug": "pdf-info",
+      "cat": "pdf",
+      "icon": "ℹ",
+      "match": [
+        "application/pdf",
+        ".pdf"
+      ],
+      "name": {
+        "en": "PDF Info & Page Counter",
+        "ar": "معلومات PDF وعدّاد الصفحات"
+      },
+      "desc": {
+        "en": "Page count, page sizes and document info (title, author, creator) for a PDF.",
+        "ar": "عدد الصفحات ومقاساتها ومعلومات المستند (العنوان والمؤلف والمنشئ) لملف PDF."
+      },
+      "kw": {
+        "en": "pdf info pages count size title author metadata",
+        "ar": "pdf معلومات صفحات عد حجم عنوان مؤلف"
+      }
+    },
+    {
+      "slug": "pdf-to-images",
+      "cat": "pdf",
+      "icon": "▣",
+      "match": [
+        "application/pdf",
+        ".pdf"
+      ],
+      "name": {
+        "en": "PDF to Images (PNG)",
+        "ar": "PDF إلى صور PNG"
+      },
+      "desc": {
+        "en": "Render every page of a PDF to a PNG image and download them as a ZIP.",
+        "ar": "حوّل كل صفحة من PDF إلى صورة PNG ونزّلها ZIP."
+      },
+      "kw": {
+        "en": "pdf images png render pages export zip",
+        "ar": "pdf صور png عرض صفحات تصدير"
+      }
+    },
+    {
+      "slug": "json-to-tsv",
+      "cat": "data",
+      "icon": "⇄",
+      "match": [
+        "application/json",
+        ".json"
+      ],
+      "name": {
+        "en": "JSON to TSV",
+        "ar": "JSON إلى TSV"
+      },
+      "desc": {
+        "en": "Convert an array of JSON objects into tab-separated values.",
+        "ar": "حوّل مصفوفة كائنات JSON إلى قيم مفصولة بعلامات جدولة."
+      },
+      "kw": {
+        "en": "json tsv convert tab table export spreadsheet",
+        "ar": "json tsv تحويل جدول"
+      }
+    },
+    {
+      "slug": "csv-to-xml",
+      "cat": "data",
+      "icon": "⇄",
+      "match": [
+        "text/csv",
+        ".csv"
+      ],
+      "name": {
+        "en": "CSV to XML",
+        "ar": "CSV إلى XML"
+      },
+      "desc": {
+        "en": "Turn CSV rows into an XML document.",
+        "ar": "حوّل صفوف CSV إلى مستند XML."
+      },
+      "kw": {
+        "en": "csv xml convert rows markup data",
+        "ar": "csv xml تحويل صفوف بيانات"
+      }
+    },
+    {
+      "slug": "jwt-generator",
+      "cat": "developer",
+      "icon": "⚿",
+      "match": [],
+      "name": {
+        "en": "JWT Generator (HS256)",
+        "ar": "مولّد JWT (HS256)"
+      },
+      "desc": {
+        "en": "Build a signed JWT (HMAC-SHA-256) from a header, payload and secret — in your browser.",
+        "ar": "أنشئ JWT موقّعاً (HMAC-SHA-256) من ترويسة وحمولة وسر — في متصفحك."
+      },
+      "kw": {
+        "en": "jwt token generate sign hs256 header payload secret",
+        "ar": "jwt رمز توليد توقيع"
+      }
+    },
+    {
+      "slug": "xml-formatter",
+      "cat": "developer",
+      "icon": "≡",
+      "match": [
+        ".xml"
+      ],
+      "name": {
+        "en": "XML Formatter",
+        "ar": "منسّق XML"
+      },
+      "desc": {
+        "en": "Pretty-print XML with indentation — and check that it is well-formed.",
+        "ar": "نسّق XML بمسافات بادئة — وتأكد أنه سليم البنية."
+      },
+      "kw": {
+        "en": "xml format pretty indent beautify wellformed",
+        "ar": "xml تنسيق تحسين"
+      }
+    },
+    {
+      "slug": "morse-translator",
+      "cat": "text",
+      "icon": "·−",
+      "match": [],
+      "name": {
+        "en": "Morse Code Translator",
+        "ar": "مترجم شفرة مورس"
+      },
+      "desc": {
+        "en": "Translate text to Morse code and back (letters, digits, common punctuation).",
+        "ar": "ترجم النص إلى شفرة مورس وبالعكس (أحرف وأرقام وعلامات ترقيم شائعة)."
+      },
+      "kw": {
+        "en": "morse code translate dots dashes telegraph",
+        "ar": "مورس شفرة ترجمة نقاط شرطات"
+      }
+    },
+    {
+      "slug": "text-cleaner",
+      "cat": "text",
+      "icon": "✎",
+      "match": [
+        ".txt",
+        "text/"
+      ],
+      "name": {
+        "en": "Text Cleaner",
+        "ar": "منظّف النصوص"
+      },
+      "desc": {
+        "en": "Normalise whitespace, trim lines and remove blank or duplicate lines.",
+        "ar": "وحّد المسافات، وقلّم الأسطر، وأزل السطور الفارغة أو المكررة."
+      },
+      "kw": {
+        "en": "text clean whitespace blank lines duplicate trim",
+        "ar": "نص تنظيف مسافات سطور فارغة مكرر"
+      }
+    },
+    {
+      "slug": "gradient-text-generator",
+      "cat": "design",
+      "icon": "Tt",
+      "match": [],
+      "name": {
+        "en": "Gradient Text Generator",
+        "ar": "مولّد النص المتدرج"
+      },
+      "desc": {
+        "en": "Colourful gradient text with a live preview and the CSS to copy.",
+        "ar": "نص متدرج ملون مع معاينة حية و CSS للنسخ."
+      },
+      "kw": {
+        "en": "gradient text css color background clip",
+        "ar": "تدرج نص css لون"
+      }
+    },
+    {
+      "slug": "clippath-generator",
+      "cat": "design",
+      "icon": "▣",
+      "match": [],
+      "name": {
+        "en": "CSS Clip-Path Generator",
+        "ar": "مولّد Clip-Path في CSS"
+      },
+      "desc": {
+        "en": "Clip an element into circles, ellipses and polygons — live preview + CSS.",
+        "ar": "قصّ عنصراً إلى دوائر وقطع ناقص ومضلعات — معاينة حية + CSS."
+      },
+      "kw": {
+        "en": "clip path css polygon circle ellipse shape",
+        "ar": "clip path css شكل دائرة مضلع قص"
+      }
+    },
+    {
+      "slug": "file-type-counter",
+      "cat": "files",
+      "icon": "▦",
+      "match": [],
+      "name": {
+        "en": "File Type Counter",
+        "ar": "عدّاد أنواع الملفات"
+      },
+      "desc": {
+        "en": "Count a batch of files by extension, with sizes and totals.",
+        "ar": "احسب دفعة ملفات حسب الامتداد مع الأحجام والمجاميع."
+      },
+      "kw": {
+        "en": "files count type extension batch total",
+        "ar": "ملفات عد نوع امتداد دفعة مجموع"
+      }
+    },
+    {
+      "slug": "file-natural-sorter",
+      "cat": "files",
+      "icon": "⇅",
+      "match": [],
+      "name": {
+        "en": "File Name Sorter (Natural)",
+        "ar": "مرتّب أسماء الملفات الطبيعي"
+      },
+      "desc": {
+        "en": "Sort file names the way people expect: file2 before file10.",
+        "ar": "رتّب أسماء الملفات كما يتوقع الناس: file2 قبل file10."
+      },
+      "kw": {
+        "en": "sort files natural names order numeric",
+        "ar": "فرز ملفات أسماء طبيعي ترتيب رقمي"
+      }
+    },
+    {
+      "slug": "percentage-calculator",
+      "cat": "utilities",
+      "icon": "%",
+      "match": [],
+      "name": {
+        "en": "Percentage Calculator",
+        "ar": "حاسبة النسب المئوية"
+      },
+      "desc": {
+        "en": "X% of Y, Y as a percentage of X, and percentage increase or decrease.",
+        "ar": "X٪ من Y، و Y كنسبة من X، ونسبة الزيادة أو النقصان."
+      },
+      "kw": {
+        "en": "percent percentage calculator increase decrease of",
+        "ar": "نسبة مئوية حاسبة زيادة نقصان"
+      }
+    },
+    {
+      "slug": "work-hours-calculator",
+      "cat": "utilities",
+      "icon": "◷",
+      "match": [],
+      "name": {
+        "en": "Work Hours Calculator",
+        "ar": "حاسبة ساعات العمل"
+      },
+      "desc": {
+        "en": "Hours worked from start, end and break — per day and for the week.",
+        "ar": "ساعات العمل من البداية والنهاية والاستراحة — لليوم وللأسبوع."
+      },
+      "kw": {
+        "en": "work hours calculator shift break week total overtime",
+        "ar": "ساعات عمل حاسبة دوام استراحة أسبوع"
+      }
+    },
+    {
+      "slug": "pay-rise-calculator",
+      "cat": "business",
+      "icon": "↗",
+      "match": [],
+      "name": {
+        "en": "Pay Rise Calculator",
+        "ar": "حاسبة زيادة الراتب"
+      },
+      "desc": {
+        "en": "Your new salary after a percentage or fixed-amount rise, monthly and yearly.",
+        "ar": "راتبك الجديد بعد زيادة بنسبة أو مبلغ ثابت، شهرياً وسنوياً."
+      },
+      "kw": {
+        "en": "pay rise salary increase percent monthly yearly",
+        "ar": "راتب زيادة أجر شهري سنوي"
+      }
+    },
+    {
+      "slug": "roi-calculator",
+      "cat": "business",
+      "icon": "%",
+      "match": [],
+      "name": {
+        "en": "ROI Calculator",
+        "ar": "حاسبة عائد الاستثمار"
+      },
+      "desc": {
+        "en": "Return on investment from gain and cost, with an annualised figure.",
+        "ar": "عائد الاستثمار من الربح والتكلفة، مع رقم سنوي."
+      },
+      "kw": {
+        "en": "roi return investment gain cost percent annual",
+        "ar": "عائد استثمار ربح تكلفة نسبة سنوي"
+      }
+    },
+    {
+      "slug": "hashtag-generator",
+      "cat": "social",
+      "icon": "#",
+      "match": [],
+      "name": {
+        "en": "Hashtag Generator",
+        "ar": "مولّد الهاشتاغ"
+      },
+      "desc": {
+        "en": "Hashtag sets from your keywords — template-based, not AI.",
+        "ar": "مجموعات هاشتاغ من كلماتك — قوالب جاهزة، وليست ذكاء اصطناعياً."
+      },
+      "kw": {
+        "en": "hashtag generator keywords social tags",
+        "ar": "هاشتاغ مولد كلمات تواصل وسوم"
+      }
+    },
+    {
+      "slug": "post-idea-generator",
+      "cat": "social",
+      "icon": "✎",
+      "match": [],
+      "name": {
+        "en": "Social Post Idea Generator",
+        "ar": "مولّد أفكار المنشورات"
+      },
+      "desc": {
+        "en": "Post ideas from a topic and format — template-based, not AI.",
+        "ar": "أفكار منشورات من موضوع وتنسيق — قوالب جاهزة، وليست ذكاء اصطناعياً."
+      },
+      "kw": {
+        "en": "post ideas content generator topic social caption",
+        "ar": "أفكار منشورات محتوى مولد موضوع تواصل"
+      }
+    },
+    {
+      "slug": "file-encryptor",
+      "cat": "security",
+      "icon": "⚿",
+      "match": [],
+      "name": {
+        "en": "File Encryptor / Decryptor",
+        "ar": "مشفّر وفاكّ تشفير الملفات"
+      },
+      "desc": {
+        "en": "Encrypt any file with a password (AES-256-GCM + PBKDF2) and decrypt it back.",
+        "ar": "شفّر أي ملف بكلمة مرور (AES-256-GCM + PBKDF2) وفكّ تشفيره لاحقاً."
+      },
+      "kw": {
+        "en": "encrypt file decrypt aes password secure",
+        "ar": "تشفير ملف فك كلمة مرور آمن"
+      }
+    },
+    {
+      "slug": "pin-generator",
+      "cat": "security",
+      "icon": "⚄",
+      "match": [],
+      "name": {
+        "en": "Random PIN Generator",
+        "ar": "مولّد أرقام PIN العشوائية"
+      },
+      "desc": {
+        "en": "Crypto-random numeric PINs (4, 6 or 8 digits) for locks and codes.",
+        "ar": "أرقام PIN عشوائية آمنة (4 أو 6 أو 8 أرقام) للأقفال والرموز."
+      },
+      "kw": {
+        "en": "pin generator random digits code numeric",
+        "ar": "pin مولد أرقام عشوائي رمز"
+      }
+    },
+    {
+      "slug": "audio-reverser",
+      "cat": "media",
+      "icon": "⇄",
+      "match": [
+        "audio/"
+      ],
+      "name": {
+        "en": "Audio Reverser",
+        "ar": "عاكس الصوت"
+      },
+      "desc": {
+        "en": "Reverse an audio file and export it as WAV.",
+        "ar": "اعكس ملفاً صوتياً وصدّره WAV."
+      },
+      "kw": {
+        "en": "audio reverse backwards wav play",
+        "ar": "صوت عكس خلفي wav"
+      }
+    },
+    {
+      "slug": "audio-merger",
+      "cat": "media",
+      "icon": "≡",
+      "match": [
+        "audio/"
+      ],
+      "name": {
+        "en": "Audio Merger",
+        "ar": "دامج الملفات الصوتية"
+      },
+      "desc": {
+        "en": "Join several audio files into one, in order, and export it as WAV.",
+        "ar": "ادمج عدة ملفات صوتية في ملف واحد بالترتيب وصدّره WAV."
+      },
+      "kw": {
+        "en": "audio merge join combine concatenate wav",
+        "ar": "صوت دمج جمع ملفات wav"
+      }
     }
   ],
-  "count": 168
+  "count": 216
 }

@@ -1,1 +1,20 @@
-{"background_color":"#f7f7f2","description":"Utilix — free browser tools for images, PDFs, data, code, text, design, files, business, social, security and media. No sign-up, no uploads.","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"assets/icons/icon.svg","type":"image/svg+xml"}],"name":"Utilix — Everyday tools","orientation":"portrait-primary","scope":"./","short_name":"Utilix","start_url":"./","theme_color":"#4f46e5"}
+{
+  "name": "Utilix — أدوات يومية مجانية",
+  "short_name": "Utilix",
+  "description": "501 free everyday tools that run entirely in your browser. No sign-up, no uploads.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f7f7f2",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

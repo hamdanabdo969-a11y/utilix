@@ -1,32 +1,109 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="light dark" />
-<meta name="description" content="Utilix — 501 free everyday tools that run entirely in your browser. No sign-up, no uploads. يوتيليكس — ٥٠١ أداة مجانية تعمل في متصفحك." />
-<meta name="theme-color" content="#4f46e5" />
-<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml" />
-<link rel="manifest" href="manifest.webmanifest" />
-<title>Utilix — أدوات يومية مجانية في متصفحك</title>
-<link rel="stylesheet" href="assets/css/main.css" />
-</head>
-<body>
-<div id="app"></div>
-<div class="toast" id="toast" role="status" aria-live="polite"><span></span></div>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Utilix: free client-side browser tools for text, files, data, code, images, PDFs, and media. Zero uploads, zero accounts, works offline.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Utilix: Everyday browser tools, on your device">
+<meta property="og:description" content="Run text counters, converters, and file utilities directly in your browser. Zero uploads, zero accounts, works offline.">
+<meta property="og:image" content="assets/icons/icon.svg">
+<meta name="twitter:card" content="summary">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
+<meta name="theme-color" content="#315B50">
+<title>Utilix · Everyday browser tools</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Utilix","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Client-side browser tools for text, files, data, code, images, and PDFs. Zero uploads and zero accounts."}
+</script>
+<script>
+(function () {
+  var t = "";
+  try { t = localStorage.getItem("tk_theme") || ""; } catch (e) {}
+  if (t !== "dark" && t !== "light") {
+    t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  }
+  document.documentElement.setAttribute("data-theme", t);
+  try {
+    var l = localStorage.getItem("tk_lang");
+    if (l === "ar" || l === "en") {
+      document.documentElement.lang = l;
+      document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="assets/css/main.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script defer src="assets/js/data.js"></script>
-<script defer src="assets/js/app.js"></script>
-<script defer src="assets/js/tools-1.js"></script>
-<script defer src="assets/js/tools-2.js"></script>
-<script defer src="assets/js/tools-3.js"></script>
-<script defer src="assets/js/tools-4.js"></script>
-<script defer src="assets/js/tools-5.js"></script>
-<script defer src="assets/js/tools-6.js"></script>
-<script defer src="assets/js/tools-7.js"></script>
-<script defer src="assets/js/tools-8.js"></script>
-<script defer src="assets/js/boot.js"></script>
+</head>
+<body>
+<a class="skip-link" id="skipLink" href="#app">Skip to main content</a>
+<header class="topbar"><div class="wrap topbar-in">
+  <a class="brand" href="#/">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+    </span>
+    <span class="brand-text">
+      <span id="brandName">Utilix</span>
+      <small id="brandSub"></small>
+    </span>
+  </a>
+  <nav class="nav" id="mainNav" aria-label="Main navigation"></nav>
+  <div class="top-actions">
+    <button class="icon-btn top-search-btn" id="searchBtn" type="button" aria-label="Search" aria-haspopup="dialog" aria-controls="palette">
+      <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span id="searchBtnLabel">Search</span>
+      <kbd id="topSearchKbd">Ctrl K</kbd>
+    </button>
+    <div class="lang-wrap">
+      <label class="sr-only" id="langLabel" for="langSel">Language</label>
+      <select id="langSel" class="lang-select"><option value="en">EN</option><option value="ar">عربي</option></select>
+    </div>
+    <button class="icon-btn theme-btn" id="themeBtn" type="button" aria-label="Toggle theme">
+      <span id="themeIcon" aria-hidden="true"></span>
+    </button>
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mainNav">
+      <span id="menuIcon" aria-hidden="true"></span>
+    </button>
+  </div>
+</div></header>
+<main class="wrap" id="app" tabindex="-1" aria-live="polite"></main>
+<footer class="site-footer"><div class="wrap footer-in" id="footerText"></div></footer>
+<div id="dropOverlay" aria-live="polite"><div class="drop-overlay-card" id="dropOverlayCard"></div></div>
+<div class="palette-cmd" id="palette" role="dialog" aria-modal="true" aria-labelledby="paletteHeading">
+  <div class="palette-panel">
+    <h2 class="sr-only" id="paletteHeading">Search tools</h2>
+    <div class="pal-input-wrap">
+      <svg class="ico pal-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <label class="sr-only" id="paletteInputLabel" for="paletteInput">Search tools</label>
+      <input id="paletteInput" type="search" role="combobox" aria-autocomplete="list" aria-controls="paletteList" aria-expanded="false" placeholder="Search tools, categories, or pages…" autocomplete="off">
+      <button class="icon-btn pal-close-btn" id="paletteCloseBtn" type="button" aria-label="Close">
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="pal-list" id="paletteList" role="listbox"></div>
+    <div class="pal-foot" id="paletteFoot"></div>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/shared.js"></script>
+<script src="assets/js/tools-shared.js"></script>
+<script src="assets/js/tools-helpers.js"></script>
+<script src="assets/js/tools-1.js"></script>
+<script src="assets/js/tools-2.js"></script>
+<script src="assets/js/tools-3.js"></script>
+<script src="assets/js/tools-4.js"></script>
+<script src="assets/js/tools-5.js"></script>
+<script src="assets/js/tools-6.js"></script>
+<script src="assets/js/tools-7.js"></script>
+<script src="assets/js/tools-8.js"></script>
+<script src="assets/js/tools-register.js"></script>
+<script src="assets/js/app.js"></script>
 </body>
 </html>

@@ -22,18 +22,25 @@ Open the folder in VS Code / Antigravity, install the **Live Server** extension,
 
 ```
 index.html                  the ONE single page
-assets/css/main.css         the whole design (repo design tokens + components)
-assets/js/data.js           icons, 12 categories, 501-tool catalogue
-assets/js/app.js            i18n, shell rendering, workspace helpers
+assets/css/main.css         the whole design system (Balanced Glassmorphism + Bento Grid;
+                            warm stone neutrals, deep pine-sage #315B50, warm clay)
+assets/js/config.js         site name/version (single place to rebrand)
+assets/js/i18n.js           English + Arabic (RTL) strings
+assets/js/data.js           registry: 12 categories + 501-tool catalogue
+assets/js/shared.js         TK helpers, icon set, toasts, registerTool
+assets/js/tools-shared.js   canvas/crypto shared engines
+assets/js/tools-helpers.js  workspace helpers for the implementations
 assets/js/tools-1..8.js     the 501 tool implementations, in batches
-assets/js/boot.js           keyboard shortcuts (Ctrl/Cmd+K, /), first render, PWA
+assets/js/tools-register.js registers every implementation with the shell
+assets/js/app.js            shell: hash routing, home/directory/tool pages,
+                            Ctrl+K palette, favorites/recents, drag-and-drop
 assets/icons/icon.svg       app icon
 data/tools.json             machine-readable catalogue (count: 501)
 manifest.webmanifest        PWA manifest
 sw.js                       service worker (versioned cache: bump on publish)
 ```
 
-Adding a tool = one catalogue row in `data.js` + one `IMPL["slug"]` implementation in a tools file + regenerate `data/tools.json`.
+Adding a tool = one registry entry in `data.js` + one `IMPL["slug"]` implementation in a tools file + regenerate `data/tools.json`.
 
 ## Honest limits
 

@@ -2,7 +2,7 @@
    Bump CACHE on every publish: activate deletes every older cache, so a
    stale JS/CSS file can never be served after an update. */
 "use strict";
-var CACHE = "utilix-v4-501";
+var CACHE = "utilix-v5-501";
 var ASSETS = [
   "./",
   "index.html",
@@ -10,8 +10,12 @@ var ASSETS = [
   "manifest.webmanifest",
   "assets/icons/icon.svg",
   "data/tools.json",
+  "assets/js/config.js",
+  "assets/js/i18n.js",
   "assets/js/data.js",
-  "assets/js/app.js",
+  "assets/js/shared.js",
+  "assets/js/tools-shared.js",
+  "assets/js/tools-helpers.js",
   "assets/js/tools-1.js",
   "assets/js/tools-2.js",
   "assets/js/tools-3.js",
@@ -20,7 +24,8 @@ var ASSETS = [
   "assets/js/tools-6.js",
   "assets/js/tools-7.js",
   "assets/js/tools-8.js",
-  "assets/js/boot.js"
+  "assets/js/tools-register.js",
+  "assets/js/app.js"
 ];
 
 self.addEventListener("install", function (event) {

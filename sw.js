@@ -2,7 +2,7 @@
    Bump CACHE on every publish: activate deletes every older cache, so a
    stale JS/CSS file can never be served after an update. */
 "use strict";
-var CACHE = "utilix-v5-501";
+var CACHE = "utilix-v6-501";
 var ASSETS = [
   "./",
   "index.html",
@@ -49,7 +49,25 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET") return;
   var url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; /* CDN libraries: network, tools show a clear message if absent */
+  if (url.origin !== self.location.origin) {
+    /* Arabic webfont (Google Fonts): cache-first so Arabic stays pretty
+       offline after first load; if it never loaded, CSS falls back. */
+    if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
+      event.respondWith(
+        caches.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && (res.ok || res.type === "opaque")) {
+              var copy = res.clone();
+              caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+            }
+            return res;
+          });
+        })
+      );
+    }
+    return; /* other CDN libraries: network, tools show a clear message if absent */
+  }
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;

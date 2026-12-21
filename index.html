@@ -27,13 +27,16 @@
   document.documentElement.setAttribute("data-theme", t);
   try {
     var l = localStorage.getItem("tk_lang");
-    if (l === "ar" || l === "en") {
+    if (["en","ar","es","fr","de","pt","ru","zh","hi","ja"].indexOf(l) !== -1) {
       document.documentElement.lang = l;
       document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
     }
   } catch (e) {}
 })();
 </script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="assets/css/main.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -60,7 +63,7 @@
     </button>
     <div class="lang-wrap">
       <label class="sr-only" id="langLabel" for="langSel">Language</label>
-      <select id="langSel" class="lang-select"><option value="en">EN</option><option value="ar">عربي</option></select>
+      <select id="langSel" class="lang-select"><option value="en">English</option><option value="ar">العربية</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ru">Русский</option><option value="zh">中文简体</option><option value="hi">हिन्दी</option><option value="ja">日本語</option></select>
     </div>
     <button class="icon-btn theme-btn" id="themeBtn" type="button" aria-label="Toggle theme">
       <span id="themeIcon" aria-hidden="true"></span>

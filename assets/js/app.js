@@ -117,7 +117,7 @@ function headerHTML(){
     +'<nav class="main">'
     +'<button data-act="goto-tools">'+t("navTools")+'</button>'
     +'<button data-act="goto-cats">'+t("navCats")+'</button>'
-    +'<button data-act="goto-design">'+t("navDesign")+'</button></nav>'
+    +'</nav>'
     +'<div class="top-actions">'
     +'<button class="icon-btn" data-act="lang" aria-label="Language">'+t("langBtn")+'</button>'
     +'<button class="icon-btn" data-act="theme" aria-label="'+t("themeLabel")+'">'
@@ -198,25 +198,6 @@ function homeHTML(){
           +'<i style="background:'+c.color+'"></i>'+esc(L(c))+'</button>';
       }).join("")
     +'</div><div id="grid">'+gridHTML()+'</div></div></section>';
-  var tokens=[
-    [t("tokBg"),"#f7f7f2","#f7f7f2"],[t("tokSurface"),"#fff","#ffffff"],
-    [t("tokInk"),"#17171c","#17171c"],[t("tokAccent"),"#4f46e5","#4f46e5"],
-    [t("tokTeal"),"#0d9488","#0d9488"],[t("tokMuted"),"#6b6b76","#6b6b76"],
-    [t("tokLine"),"#e4e4dc","#e4e4dc"],[t("tokRadius"),"14px","linear-gradient(135deg,#4f46e5,#0d9488)"]
-  ];
-  h+='<section class="block" id="design"><div class="wrap"><div class="tokens">'
-    +'<h2>'+t("tokensTitle")+'</h2><p>'+t("tokensSub")+'</p>'
-    +'<div class="token-grid">'
-    +tokens.map(function(tk){
-        return '<div class="token"><div class="fill" style="background:'+tk[2]+'"></div>'
-          +'<div class="meta"><b>'+tk[0]+'</b><span>'+tk[1]+'</span></div></div>';
-      }).join("")
-    +'</div><div class="inspire">'
-    +'<div><h3>'+t("insp1T")+'</h3><p>'+t("insp1")+'</p></div>'
-    +'<div><h3>'+t("insp2T")+'</h3><p>'+t("insp2")+'</p></div>'
-    +'<div><h3>'+t("insp3T")+'</h3><p>'+t("insp3")+'</p></div></div>'
-    +'<div class="btn-row"><button class="btn primary" data-act="copy-tokens">'+ICONS.copy+t("copyTokens")+'</button></div>'
-    +'</div></div></section>';
   return h;
 }
 function toolPageHTML(tool){
@@ -274,11 +255,9 @@ function bindShell(){
       if(act==="home"){state.query="";state.cat="all";goHome();}
       else if(act==="goto-tools")goHome("tools");
       else if(act==="goto-cats")goHome("cats");
-      else if(act==="goto-design")goHome("design");
       else if(act==="goto-cat"){state.cat=b.getAttribute("data-cat");state.query="";goHome("tools");}
       else if(act==="lang"){state.lang=state.lang==="ar"?"en":"ar";render();}
       else if(act==="theme"){state.theme=state.theme==="dark"?"light":"dark";render();}
-      else if(act==="copy-tokens")copyText(TOKENS_CSS);
     });
   });
 }
@@ -318,14 +297,6 @@ function bindHome(){
     });
   });
 }
-var TOKENS_CSS=":root{\n"
-  +"  --bg:#f7f7f2; --surface:#fff; --text:#17171c; --muted:#6b6b76;\n"
-  +"  --border:#e4e4dc; --accent:#4f46e5; --accent2:#0d9488;\n"
-  +"  --radius:14px; --shadow:0 6px 24px rgba(20,20,40,.08);\n"
-  +"  --font:\"Inter\",system-ui,-apple-system,\"Segoe UI\",Roboto,Arial,sans-serif;\n"
-  +"}\n[data-theme=\"dark\"]{\n"
-  +"  --bg:#121218; --surface:#1c1c24; --text:#f2f2f5; --muted:#a2a2b0;\n"
-  +"  --border:#2e2e3a; --accent:#818cf8; --accent2:#2dd4bf;\n}";
 
 /* ================= Workspace helpers ================= */
 function taHTML(s,key,label,mono,ph){

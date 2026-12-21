@@ -9628,3 +9628,31 @@ window.catById = function (id) { return window.CATEGORIES.find(function (c) { re
 window.toolName = function (tool) { return (tool.name && tool.name[window.TK_LANG]) || tool.name.en; };
 window.toolDesc = function (tool) { return (tool.desc && tool.desc[window.TK_LANG]) || tool.desc.en; };
 window.catName = function (cat) { return (cat.name && cat.name[window.TK_LANG]) || cat.name.en; };
+
+/* Category names/descriptions in the 8 added UI languages (overlay merged
+   into CATEGORIES at load; tool names/descriptions stay EN/AR with English
+   fallback via toolName/toolDesc above). */
+(function () {
+  var CAT_I18N = {
+    images:    { es: ["Imágenes", "Comprime, convierte y edita imágenes."], fr: ["Images", "Compressez, convertissez et modifiez des images."], de: ["Bilder", "Bilder komprimieren, konvertieren und bearbeiten."], pt: ["Imagens", "Comprima, converta e edite imagens."], ru: ["Изображения", "Сжимайте, конвертируйте и редактируйте изображения."], zh: ["图片", "压缩、转换和编辑图片。"], hi: ["छवियाँ", "छवियों को संपीड़ित, परिवर्तित और संपादित करें।"], ja: ["画像", "画像の圧縮・変換・編集。"] },
+    pdf:       { es: ["PDF", "Une y divide archivos PDF."], fr: ["PDF", "Fusionnez et divisez des PDF."], de: ["PDF", "PDFs zusammenführen und teilen."], pt: ["PDF", "Una e divida PDFs."], ru: ["PDF", "Объединяйте и разделяйте PDF."], zh: ["PDF", "合并与拆分 PDF。"], hi: ["PDF", "PDF जोड़ें और विभाजित करें।"], ja: ["PDF", "PDFの結合と分割。"] },
+    data:      { es: ["Datos", "Estudios de JSON y CSV."], fr: ["Données", "Ateliers JSON et CSV."], de: ["Daten", "JSON- und CSV-Werkzeuge."], pt: ["Dados", "Estúdios de JSON e CSV."], ru: ["Данные", "Инструменты JSON и CSV."], zh: ["数据", "JSON 与 CSV 工具。"], hi: ["डेटा", "JSON और CSV उपकरण।"], ja: ["データ", "JSONとCSVのツール。"] },
+    developer: { es: ["Desarrollo", "Codificadores y generadores."], fr: ["Développement", "Encodeurs et générateurs."], de: ["Entwicklung", "Encoder und Generatoren."], pt: ["Desenvolvimento", "Codificadores e geradores."], ru: ["Разработка", "Кодировщики и генераторы."], zh: ["开发", "编码器与生成器。"], hi: ["डेवलपर", "एनकोडर और जेनरेटर।"], ja: ["開発", "エンコーダーとジェネレーター。"] },
+    text:      { es: ["Texto", "Contadores y herramientas de mayúsculas."], fr: ["Texte", "Compteurs et outils de casse."], de: ["Text", "Zähler und Schreibweisen-Tools."], pt: ["Texto", "Contadores e ferramentas de caixa."], ru: ["Текст", "Счётчики и инструменты регистра."], zh: ["文本", "计数与大小写工具。"], hi: ["पाठ", "काउंटर और केस उपकरण।"], ja: ["テキスト", "カウンターとケース変換。"] },
+    design:    { es: ["Diseño", "Color, paletas y degradados."], fr: ["Design", "Couleur, palettes et dégradés."], de: ["Design", "Farbe, Paletten und Verläufe."], pt: ["Design", "Cor, paletas e gradientes."], ru: ["Дизайн", "Цвет, палитры и градиенты."], zh: ["设计", "颜色、调色板与渐变。"], hi: ["डिज़ाइन", "रंग, पैलेट और ग्रेडिएंट।"], ja: ["デザイン", "色・パレット・グラデーション。"] },
+    files:     { es: ["Archivos", "ZIP, hashes e inspección."], fr: ["Fichiers", "ZIP, hachage et inspection."], de: ["Dateien", "ZIP, Hashing und Prüfung."], pt: ["Arquivos", "ZIP, hash e inspeção."], ru: ["Файлы", "ZIP, хэши и проверка."], zh: ["文件", "ZIP、哈希与检查。"], hi: ["फ़ाइलें", "ZIP, हैशिंग और निरीक्षण।"], ja: ["ファイル", "ZIP・ハッシュ・検査。"] },
+    utilities: { es: ["Utilidades", "Códigos QR y conversores."], fr: ["Utilitaires", "Codes QR et convertisseurs."], de: ["Werkzeuge", "QR-Codes und Konverter."], pt: ["Utilitários", "Códigos QR e conversores."], ru: ["Утилиты", "QR-коды и конвертеры."], zh: ["实用工具", "二维码与转换器。"], hi: ["उपयोगिताएँ", "QR कोड और कन्वर्टर।"], ja: ["ユーティリティ", "QRコードと変換ツール。"] },
+    business:  { es: ["Negocios", "Facturas e IVA."], fr: ["Entreprise", "Factures et TVA."], de: ["Business", "Rechnungen und MwSt."], pt: ["Negócios", "Faturas e IVA."], ru: ["Бизнес", "Счета и НДС."], zh: ["商务", "发票与增值税。"], hi: ["व्यवसाय", "चालान और VAT।"], ja: ["ビジネス", "請求書と消費税。"] },
+    social:    { es: ["Social", "Tamaños sociales y textos."], fr: ["Réseaux sociaux", "Formats sociaux et légendes."], de: ["Social Media", "Social-Größen und Bildtexte."], pt: ["Social", "Tamanhos sociais e legendas."], ru: ["Соцсети", "Размеры и подписи для соцсетей."], zh: ["社交", "社交尺寸与文案。"], hi: ["सोशल", "सोशल आकार और कैप्शन।"], ja: ["ソーシャル", "SNSサイズとキャプション。"] },
+    security:  { es: ["Seguridad", "Contraseñas y hashes."], fr: ["Sécurité", "Mots de passe et hachage."], de: ["Sicherheit", "Passwörter und Hashing."], pt: ["Segurança", "Senhas e hash."], ru: ["Безопасность", "Пароли и хэширование."], zh: ["安全", "密码与哈希。"], hi: ["सुरक्षा", "पासवर्ड और हैशिंग।"], ja: ["セキュリティ", "パスワードとハッシュ。"] },
+    media:     { es: ["Multimedia", "Grabación de audio y ritmo."], fr: ["Média", "Enregistrement audio et rythme."], de: ["Medien", "Audioaufnahme und Rhythmus."], pt: ["Mídia", "Gravação de áudio e ritmo."], ru: ["Медиа", "Запись звука и ритм."], zh: ["媒体", "录音与节奏。"], hi: ["मीडिया", "ऑडियो रिकॉर्डिंग और लय।"], ja: ["メディア", "録音とリズム。"] }
+  };
+  window.CATEGORIES.forEach(function (cat) {
+    var extra = CAT_I18N[cat.id];
+    if (!extra) return;
+    Object.keys(extra).forEach(function (lang) {
+      cat.name[lang] = extra[lang][0];
+      cat.desc[lang] = extra[lang][1];
+    });
+  });
+})();

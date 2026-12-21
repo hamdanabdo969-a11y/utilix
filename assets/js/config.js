@@ -9,7 +9,7 @@ window.APP_CONFIG = {
   version: "1.0.0",
   phase: "501 tools",
   defaultLang: "en",
-  supportedLangs: ["en", "ar"],
+  supportedLangs: ["en", "ar", "es", "fr", "de", "pt", "ru", "zh", "hi", "ja"],
   // Set to false to hide the "support" link in the header.
   showSupportLink: true
 };

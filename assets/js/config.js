@@ -6,8 +6,8 @@ window.APP_CONFIG = {
   siteNameAr: "يوتيليكس",
   taglineEn: "Your everyday digital toolkit",
   taglineAr: "عدة أدواتك الرقمية اليومية",
-  version: "0.1.0-starter",
-  phase: "Starter",
+  version: "1.0.0",
+  phase: "501 tools",
   defaultLang: "en",
   supportedLangs: ["en", "ar"],
   // Set to false to hide the "support" link in the header.

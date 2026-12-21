@@ -20,12 +20,31 @@ window.TK.rgbToHsl = function (r, g, b) {
   return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
 };
 window.TK.hslToHex = function (h, s, l) {
-  s /= 100; l /= 100; var k = function (n) { return (n + h / 30) % 12; }, a = s * Math.min(l, 1 - l);
-  var f = function (n) { var c = l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return Math.round(255 * c).toString(16).padStart(2, "0"); };
+  h = (((Number(h) || 0) % 360) + 360) % 360;
+  s = Math.max(0, Math.min(100, Number(s) || 0)) / 100;
+  l = Math.max(0, Math.min(100, Number(l) || 0)) / 100;
+  var k = function (n) { return (n + h / 30) % 12; }, a = s * Math.min(l, 1 - l);
+  var f = function (n) {
+    var c = l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return Math.round(255 * c).toString(16).padStart(2, "0");
+  };
   return "#" + f(0) + f(8) + f(4);
 };
 window.TK.sha = function (algo, data) {
-  return crypto.subtle.digest(algo, data).then(function (buf) {
+  if (typeof crypto === "undefined" || !crypto || !crypto.subtle || typeof crypto.subtle.digest !== "function") {
+    var msg = (typeof window !== "undefined" && typeof window.t === "function")
+      ? window.t("cryptoUnavailable")
+      : "Web Crypto API (crypto.subtle) is unavailable in this context. Use HTTPS or localhost.";
+    return Promise.reject(new Error(msg));
+  }
+  var input = data;
+  if (typeof data === "string") {
+    if (typeof TextEncoder === "undefined") {
+      return Promise.reject(new Error("TextEncoder is unavailable in this browser."));
+    }
+    input = new TextEncoder().encode(data);
+  }
+  return crypto.subtle.digest(algo, input).then(function (buf) {
     return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
   });
 };

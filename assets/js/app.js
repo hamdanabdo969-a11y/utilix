@@ -185,6 +185,20 @@
     });
   }
 
+  /* Floating island topbar: condense + deepen shadow once scrolled */
+  var topbarEl = document.querySelector(".topbar");
+  if (topbarEl) {
+    var topbarTick = false;
+    var syncTopbar = function () {
+      topbarTick = false;
+      topbarEl.classList.toggle("scrolled", window.scrollY > 24);
+    };
+    window.addEventListener("scroll", function () {
+      if (!topbarTick) { topbarTick = true; window.requestAnimationFrame(syncTopbar); }
+    }, { passive: true });
+    syncTopbar();
+  }
+
   /* XSS-safe text highlighting for search & palette (Doc 02 §3) */
   function appendHighlighted(container, text, query) {
     var src = String(text || "");

@@ -2,7 +2,7 @@
    Bump CACHE on every publish: activate deletes every older cache, so a
    stale JS/CSS file can never be served after an update. */
 "use strict";
-var CACHE = "utilix-v10-501";
+var CACHE = "utilix-v11-501";
 var ASSETS = [
   "./",
   "index.html",

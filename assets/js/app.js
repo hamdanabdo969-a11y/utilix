@@ -24,6 +24,93 @@
     social: "moss", security: "pine", media: "stone"
   };
 
+  /* ========================================================================
+     Scroll-reveal motion (2026-12-22, user's request): as the user scrolls
+     down, sections and cards animate in with fade/rise and staggered
+     pop-in. Progressive enhancement only — the hidden pre-reveal state is
+     applied by JS (html.rv-on) solely when IntersectionObserver exists and
+     the user has not asked for reduced motion, so content is never hidden
+     without JS, without IO, or under prefers-reduced-motion. Transform /
+     opacity only; each element animates once.
+     ======================================================================== */
+  var motionOK = typeof window.IntersectionObserver === "function" &&
+    !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var revealObserver = null;
+  var REVEAL_SELECTORS = [
+    ".hero-intro", ".bento-featured", ".bento-drop", ".section-head",
+    ".dir-panel", ".cat-block > h2", ".empty-state", ".site-footer"
+  ].join(",");
+  var REVEAL_POP_SELECTORS = [
+    ".featured-tool-row", ".trust-item", ".cat-tile", ".card", ".doc-card",
+    ".hero-chips .chip"
+  ].join(",");
+
+  function revealNow(el) {
+    el.classList.add("rv-in");
+    if (revealObserver) revealObserver.unobserve(el);
+  }
+  function ensureRevealObserver() {
+    if (revealObserver || !motionOK) return revealObserver;
+    revealObserver = new window.IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i];
+        if (!entry.isIntersecting) continue;
+        var el = entry.target;
+        /* Filter redraws: cards already in view appear immediately
+           (no pop/flicker per keystroke); below-fold cards still
+           animate when scrolled to. */
+        if (el._rvInstantUntil && Date.now() < el._rvInstantUntil) {
+          el.classList.add("rv-now");
+        }
+        revealNow(el);
+      }
+    }, { threshold: 0.08, rootMargin: "0px 0px -6% 0px" });
+    return revealObserver;
+  }
+  /* Tag + observe revealable elements under root. opts.instantVisible:
+     elements intersecting right away skip the animation (filter redraws). */
+  function armReveal(root, opts) {
+    if (!root || !root.querySelectorAll) return;
+    var scope = root === document ? document : root;
+    var found = [];
+    var rise = scope.querySelectorAll(REVEAL_SELECTORS);
+    var pop = scope.querySelectorAll(REVEAL_POP_SELECTORS);
+    var i, el;
+    for (i = 0; i < rise.length; i++) found.push([rise[i], "rise"]);
+    for (i = 0; i < pop.length; i++) found.push([pop[i], "pop"]);
+    if (!found.length) return;
+    if (!motionOK) return; /* content simply stays visible */
+    document.documentElement.classList.add("rv-on");
+    var observer = ensureRevealObserver();
+    if (!observer) { /* IO vanished: never leave anything hidden */
+      document.documentElement.classList.remove("rv-on");
+      return;
+    }
+    var perParent = new Map();
+    for (i = 0; i < found.length; i++) {
+      el = found[i][0];
+      if (el.classList.contains("rv-in") || el.hasAttribute("data-rv")) continue;
+      el.setAttribute("data-rv", found[i][1]);
+      /* Stagger siblings within their container, capped so long
+         grids (501 cards) never lag behind the scroll. */
+      var parent = el.parentElement || scope;
+      if (parent.tagName === "LI" && parent.parentElement) parent = parent.parentElement;
+      var idx = perParent.get(parent) || 0;
+      perParent.set(parent, idx + 1);
+      var step = found[i][1] === "pop" ? 55 : 80;
+      el.style.setProperty("--rv-d", Math.min(idx, 10) * step + "ms");
+      if (opts && opts.instantVisible) el._rvInstantUntil = Date.now() + 160;
+      observer.observe(el);
+    }
+  }
+  /* Smooth view transition on route change (home <-> tool <-> pages). */
+  function animateViewIn() {
+    if (!motionOK || !app) return;
+    app.classList.remove("view-in");
+    void app.offsetWidth; /* restart the animation */
+    app.classList.add("view-in");
+  }
+
   /* Safe storage helpers */
   function storageGet(key, fallback) {
     try {
@@ -763,6 +850,7 @@
     var out = window.TK.el("div", "");
     out.setAttribute("aria-live", "polite");
     app.appendChild(out);
+    var drawCount = 0;
 
     function syncUrl() {
       var sp = new URLSearchParams();
@@ -795,6 +883,7 @@
           }));
         }
         out.appendChild(empty);
+        armReveal(out, { instantVisible: ++drawCount > 1 });
         return;
       }
       window.CATEGORIES.forEach(function (cat) {
@@ -807,6 +896,9 @@
         block.appendChild(grid);
         out.appendChild(block);
       });
+      /* First draw animates on scroll; filter/search redraws show
+         in-view cards immediately and keep scroll pop below the fold. */
+      armReveal(out, { instantVisible: ++drawCount > 1 });
     }
 
     inp.addEventListener("input", function () { state.q = inp.value; syncUrl(); draw(); });
@@ -861,12 +953,14 @@
       empty.appendChild(dirLink);
       sec.appendChild(empty);
       app.appendChild(sec);
+      armReveal(sec);
       return;
     }
     var grid = window.TK.el("div", "grid");
     items.forEach(function (tool) { grid.appendChild(toolCard(tool, "h2")); });
     sec.appendChild(grid);
     app.appendChild(sec);
+    armReveal(sec);
   }
 
   /* ========================================================================
@@ -1030,6 +1124,8 @@
     else if (path.indexOf("#/tool/") === 0) renderTool(path.slice(7));
     else renderHome(suggest);
     window.scrollTo(0, 0);
+    animateViewIn();
+    armReveal(document);
   }
   window.addEventListener("hashchange", function () { render(); });
 
@@ -1282,6 +1378,7 @@
       app.insertBefore(box, app.firstChild);
       window.scrollTo(0, 0);
     }
+    armReveal(box);
   }
   window.addEventListener("dragenter", function (e) {
     if (isToolRoute() || !hasFiles(e.dataTransfer)) return;

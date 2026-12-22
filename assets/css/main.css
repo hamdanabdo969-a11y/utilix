@@ -2026,3 +2026,76 @@ textarea.ta:focus,input.ti:focus,select.ti:focus{border-color:var(--color-primar
   .hero-first .hero-search-wrap,
   .scroll-hint { animation: none; }
 }
+
+/* ==========================================================================
+   Scroll-reveal motion (2026-12-22, user's request): as the user scrolls
+   down, components and elements appear with animation / motion graphics
+   and nice pop-in effects. Transform + opacity only (GPU-friendly, no
+   layout shift). The hidden pre-reveal state exists ONLY under html.rv-on,
+   which JS adds solely when IntersectionObserver is supported and the
+   user has not requested reduced motion — content is never hidden
+   without JS, without IO, or under prefers-reduced-motion.
+   Colours: his tokens only; layout unchanged.
+   ========================================================================== */
+
+/* Pre-reveal state (JS-armed only) */
+.rv-on [data-rv]:not(.rv-in) {
+  opacity: 0;
+  transition: none;
+}
+.rv-on [data-rv="rise"]:not(.rv-in) { transform: translateY(28px); }
+.rv-on [data-rv="pop"]:not(.rv-in) { transform: translateY(24px) scale(.96); }
+
+/* Reveal animations: fade + rise for sections, staggered pop for cards.
+   Fill backwards applies the from-frame during the stagger delay; after
+   the animation the element rests at its natural state so hover
+   transforms keep working. */
+.rv-on [data-rv="rise"].rv-in {
+  animation: rv-rise 640ms var(--ease-out) var(--rv-d, 0ms) backwards;
+}
+.rv-on [data-rv="pop"].rv-in {
+  animation: rv-pop 560ms var(--ease-out) var(--rv-d, 0ms) backwards;
+}
+@keyframes rv-rise {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes rv-pop {
+  0% { opacity: 0; transform: translateY(24px) scale(.96); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.012); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+/* Filter redraws: cards already in view appear immediately, no flicker */
+.rv-on [data-rv].rv-now { animation: none; }
+
+/* View transition: home <-> tool <-> directory fade/slide (fast) */
+#app.view-in { animation: view-in 320ms var(--ease-out) backwards; }
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Micro-motion polish (his tokens, subtle) */
+article.card:hover, .cat-tile:hover { transform: translateY(-3px); }
+.featured-tool-row { transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.featured-tool-row:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.trust-item { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.trust-item:hover { transform: translateY(-2px); }
+.btn:active { transform: translateY(1px) scale(.98); }
+.chip:active, .filter-pill:active { transform: scale(.98); }
+.chip, .filter-pill { transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.chip:hover, .filter-pill:hover { transform: translateY(-1px); }
+
+/* Reduced motion: everything visible immediately, no animation */
+@media (prefers-reduced-motion: reduce) {
+  .rv-on [data-rv],
+  .rv-on [data-rv]:not(.rv-in) {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  #app.view-in { animation: none; }
+  article.card:hover, .cat-tile:hover, .featured-tool-row:hover,
+  .trust-item:hover, .chip:hover, .filter-pill:hover,
+  .btn:active, .chip:active, .filter-pill:active { transform: none; }
+}

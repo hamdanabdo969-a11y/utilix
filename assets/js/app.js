@@ -359,11 +359,11 @@
     setPageMeta(window.t("heroTitle"), window.t("metaDescHome"));
     app.innerHTML = "";
 
-    /* 1. Search-First Hero */
-    var hero = window.TK.el("section", "hero");
+    /* 1. First viewport: empty breathing space, only the floating
+       search box centred in the page. Headline, lede and popular chips
+       live in the intro section below, revealed on scroll. */
+    var hero = window.TK.el("section", "hero hero-first");
     var heroIn = window.TK.el("div", "hero-inner");
-    heroIn.appendChild(window.TK.el("h1", "hero-title", window.t("heroTitle")));
-    heroIn.appendChild(window.TK.el("p", "hero-lede", window.t("heroLede")));
 
     var srchWrap = window.TK.el("div", "hero-search-wrap");
     var srch = window.TK.el("div", "hero-search");
@@ -398,7 +398,7 @@
     var heroHitIndex = -1;
     function syncChipPressed() {
       var val = inp.value.trim().toLowerCase();
-      var chips = heroIn.querySelectorAll("button.chip");
+      var chips = app.querySelectorAll("button.chip");
       for (var i = 0; i < chips.length; i++) {
         chips[i].setAttribute("aria-pressed", chips[i].textContent.trim().toLowerCase() === val ? "true" : "false");
       }
@@ -475,7 +475,8 @@
         chip.addEventListener("click", function () {
           inp.value = label;
           runHeroFilter();
-          inp.focus();
+          srchWrap.scrollIntoView({ behavior: "smooth", block: "center" });
+          inp.focus({ preventScroll: true });
         });
         chipsRow.appendChild(chip);
       });
@@ -484,11 +485,23 @@
       moreChip.appendChild(window.TK.el("span", "", window.t("moreChip")));
       moreChip.appendChild(window.TK.icon("arrow-right", "ico-sm"));
       chipsRow.appendChild(moreChip);
-      heroIn.appendChild(chipsRow);
     }
 
+    /* Quiet scroll hint at the bottom of the first viewport */
+    var scrollHint = window.TK.el("div", "scroll-hint");
+    scrollHint.setAttribute("aria-hidden", "true");
     hero.appendChild(heroIn);
+    hero.appendChild(scrollHint);
     app.appendChild(hero);
+
+    /* 1b. Intro below the fold: headline, lede, popular chips */
+    var intro = window.TK.el("section", "hero-intro");
+    var introIn = window.TK.el("div", "hero-inner");
+    introIn.appendChild(window.TK.el("h1", "hero-title", window.t("heroTitle")));
+    introIn.appendChild(window.TK.el("p", "hero-lede", window.t("heroLede")));
+    if (typeof chipsRow !== "undefined" && chipsRow) introIn.appendChild(chipsRow);
+    intro.appendChild(introIn);
+    app.appendChild(intro);
 
     var suggestSlot = window.TK.el("div", "");
     suggestSlot.id = "suggestSlot";

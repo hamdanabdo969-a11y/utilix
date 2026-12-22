@@ -2502,3 +2502,16 @@ html[lang="ar"] .lang-btn-label { font-family: var(--font-arabic); }
   .lang-option:hover, .lang-option:focus-visible,
   .top-actions .lang-btn:hover { transform: none; }
 }
+
+/* Language menu must sit above the floating hero search: the topbar
+   stacking context was below the hero, so the search bar painted over
+   the menu's last rows. Raise the island and keep the menu surface
+   strong enough that nothing bleeds through. */
+.topbar { z-index: var(--z-dropdown); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .lang-menu {
+    background: var(--color-surface-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -2,6 +2,8 @@
 
 **501 free everyday tools that run entirely in your browser.** No sign-up, no uploads, no tracking — your files never leave your device.
 
+**Live:** https://utilixkit.vercel.app (primary) · https://hamdanabdo969-a11y.github.io/utilix/ (GitHub Pages mirror)
+
 ## What it is
 
 - **501 real, working tools** in **12 categories**: Images, PDF, Data, Developer, Text, Design, Files, Utilities, Business, Social, Security, Media.

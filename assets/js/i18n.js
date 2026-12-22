@@ -3097,8 +3097,10 @@ window.I18N_STRINGS = {
     if (menuBtn) menuBtn.setAttribute("aria-label", window.t("menuLabel"));
     var searchBtn = document.getElementById("searchBtn");
     if (searchBtn) searchBtn.setAttribute("aria-label", window.t("searchBtn"));
-    var langLabel = document.getElementById("langLabel");
-    if (langLabel) langLabel.textContent = window.t("lang");
+    var langBtn = document.getElementById("langBtn");
+    if (langBtn) langBtn.setAttribute("aria-label", window.t("lang"));
+    var langMenu = document.getElementById("langMenu");
+    if (langMenu) langMenu.setAttribute("aria-label", window.t("lang"));
     var palHeading = document.getElementById("paletteHeading");
     if (palHeading) palHeading.textContent = window.t("paletteLabel");
     var palLabel = document.getElementById("paletteInputLabel");

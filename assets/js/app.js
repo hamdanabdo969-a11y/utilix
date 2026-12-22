@@ -293,12 +293,147 @@
     storageSet("tk_theme", theme);
     applyTheme();
   });
-  document.getElementById("langSel").value = window.TK_LANG;
-  document.getElementById("langSel").addEventListener("change", function (e) {
-    window.setLang(e.target.value);
-    applyTheme();
-    render();
-  });
+  /* Custom language menu (2026-12-22, user's request: the native select
+     dropdown was an ugly OS list against the glass design). Glass panel,
+     native name + code pill + check on the active language, full keyboard
+     support; selection goes through the existing setLang path. */
+  var LANG_OPTIONS = [
+    { code: "en", native: "English", english: "English" },
+    { code: "ar", native: "العربية", english: "Arabic" },
+    { code: "es", native: "Español", english: "Spanish" },
+    { code: "fr", native: "Français", english: "French" },
+    { code: "de", native: "Deutsch", english: "German" },
+    { code: "pt", native: "Português", english: "Portuguese" },
+    { code: "ru", native: "Русский", english: "Russian" },
+    { code: "zh", native: "中文简体", english: "Chinese (Simplified)" },
+    { code: "hi", native: "हिन्दी", english: "Hindi" },
+    { code: "ja", native: "日本語", english: "Japanese" }
+  ];
+  var langBtn = document.getElementById("langBtn");
+  var langMenu = document.getElementById("langMenu");
+  var langBtnLabel = document.getElementById("langBtnLabel");
+  var langOptionEls = [];
+  function langNative(code) {
+    for (var i = 0; i < LANG_OPTIONS.length; i++) {
+      if (LANG_OPTIONS[i].code === code) return LANG_OPTIONS[i].native;
+    }
+    return "English";
+  }
+  function syncLangMenu() {
+    if (langBtnLabel) langBtnLabel.textContent = langNative(window.TK_LANG);
+    langOptionEls.forEach(function (el) {
+      var active = el.getAttribute("data-lang") === window.TK_LANG;
+      el.classList.toggle("active", active);
+      el.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+  function langMenuOpen() {
+    return !!(langMenu && !langMenu.hidden);
+  }
+  function closeLangMenu(refocus) {
+    if (!langMenuOpen()) return;
+    langMenu.hidden = true;
+    if (langBtn) {
+      langBtn.setAttribute("aria-expanded", "false");
+      if (refocus) langBtn.focus();
+    }
+  }
+  function openLangMenu(focusActive) {
+    if (!langMenu || !langBtn) return;
+    syncLangMenu();
+    langMenu.hidden = false;
+    langBtn.setAttribute("aria-expanded", "true");
+    if (focusActive) {
+      var target = null;
+      langOptionEls.forEach(function (el) {
+        if (el.getAttribute("data-lang") === window.TK_LANG) target = el;
+      });
+      (target || langOptionEls[0]).focus();
+    }
+  }
+  function chooseLang(code) {
+    closeLangMenu(false);
+    if (code !== window.TK_LANG) {
+      window.setLang(code);
+      applyTheme();
+      render();
+    }
+    syncLangMenu();
+    if (langBtn) langBtn.focus();
+  }
+  if (langBtn && langMenu) {
+    LANG_OPTIONS.forEach(function (opt) {
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "lang-option";
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", "false");
+      row.setAttribute("data-lang", opt.code);
+      row.setAttribute("lang", opt.code);
+      row.tabIndex = -1;
+      var name = document.createElement("span");
+      name.className = "lang-option-name";
+      name.textContent = opt.native;
+      var meta = document.createElement("span");
+      meta.className = "lang-option-meta";
+      meta.textContent = opt.code.toUpperCase();
+      meta.title = opt.english;
+      var check = document.createElement("span");
+      check.className = "lang-option-check";
+      check.setAttribute("aria-hidden", "true");
+      check.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+      row.appendChild(name);
+      row.appendChild(meta);
+      row.appendChild(check);
+      row.addEventListener("click", function () { chooseLang(opt.code); });
+      langMenu.appendChild(row);
+      langOptionEls.push(row);
+    });
+    syncLangMenu();
+    langBtn.addEventListener("click", function () {
+      if (langMenuOpen()) closeLangMenu(false);
+      else openLangMenu(false);
+    });
+    langBtn.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        openLangMenu(true);
+      } else if (e.key === "Escape" && langMenuOpen()) {
+        e.preventDefault();
+        closeLangMenu(true);
+      }
+    });
+    langMenu.addEventListener("keydown", function (e) {
+      var idx = langOptionEls.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        var next = e.key === "ArrowDown"
+          ? (idx + 1) % langOptionEls.length
+          : (idx - 1 + langOptionEls.length) % langOptionEls.length;
+        langOptionEls[next].focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        langOptionEls[0].focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        langOptionEls[langOptionEls.length - 1].focus();
+      } else if ((e.key === "Enter" || e.key === " ") && idx !== -1) {
+        e.preventDefault();
+        chooseLang(langOptionEls[idx].getAttribute("data-lang"));
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeLangMenu(true);
+      } else if (e.key === "Tab") {
+        closeLangMenu(false);
+      }
+    });
+    document.addEventListener("pointerdown", function (e) {
+      if (langMenuOpen() && !e.target.closest(".lang-wrap")) closeLangMenu(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && langMenuOpen()) closeLangMenu(true);
+    });
+  }
   applyTheme();
 
   /* Data & search helpers */

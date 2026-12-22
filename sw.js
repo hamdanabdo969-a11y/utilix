@@ -2,7 +2,7 @@
    Bump CACHE on every publish: activate deletes every older cache, so a
    stale JS/CSS file can never be served after an update. */
 "use strict";
-var CACHE = "utilix-v11-501";
+var CACHE = "utilix-v12-501";
 var ASSETS = [
   "./",
   "index.html",
@@ -49,6 +49,9 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET") return;
   var url = new URL(req.url);
+  /* SEO files: always network, never serve a stale cached copy. */
+  if (url.origin === self.location.origin &&
+      /(?:robots\.txt|sitemap\.xml)$/.test(url.pathname)) return;
   if (url.origin !== self.location.origin) {
     /* Arabic webfont (Google Fonts): cache-first so Arabic stays pretty
        offline after first load; if it never loaded, CSS falls back. */

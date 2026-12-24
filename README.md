@@ -1,6 +1,6 @@
 # Utilix
 
-**501 free everyday tools that run entirely in your browser.** No sign-up, no uploads, no tracking — your files never leave your device.
+**501 free everyday tools that run entirely in your browser.** No sign-up, no uploads — your files never leave your device. Visits are counted anonymously (GoatCounter, no cookies, no personal data).
 
 **Live:** https://utilixkit.vercel.app (primary) · https://hamdanabdo969-a11y.github.io/utilix/ (GitHub Pages mirror)
 

@@ -694,7 +694,7 @@ IMPL["gzip"]={
         +'</b><span>'+fmtSize(file.size)+'</span></div>';
       $("#gz-c",ws).disabled=false;$("#gz-d",ws).disabled=false;showMsg(ws,"","");
     });
-    function pipe(stream,name){
+    function pipe(stream,name,isDecomp){
       if(typeof CompressionStream==="undefined"){
         showMsg(ws,B("متصفحك لا يدعم GZIP المدمج","Your browser lacks built-in GZIP"),"err");return;
       }
@@ -702,14 +702,17 @@ IMPL["gzip"]={
       new Response(file.stream().pipeThrough(stream)).blob().then(function(blob){
         downloadBlob(blob,name);
         showMsg(ws,B("تم التنزيل","Downloaded")+" · "+fmtSize(file.size)+" ← "+fmtSize(blob.size),"ok");
-      }).catch(function(e){
-        showMsg(ws,B("تعذّر التنفيذ: ","Failed: ")+(e&&e.message||e),"err");
+      }).catch(function(){
+        showMsg(ws,isDecomp
+          ?B("تعذّر الفكّ — يبدو أن هذا الملف ليس ملف GZIP صالحاً (اختر ملفاً ينتهي بـ .gz)",
+             "Could not extract — this does not look like a valid GZIP file (choose a .gz file)")
+          :B("تعذّر الضغط في هذا المتصفح","Compression failed in this browser"),"err");
       });
     }
-    onAct(ws,"comp",function(){if(file)pipe(new CompressionStream("gzip"),file.name+".gz");});
+    onAct(ws,"comp",function(){if(file)pipe(new CompressionStream("gzip"),file.name+".gz",false);});
     onAct(ws,"decomp",function(){
       if(file)pipe(new DecompressionStream("gzip"),
-        file.name.replace(/\.gz$/i,"")||"utilix-extracted");
+        file.name.replace(/\.gz$/i,"")||"utilix-extracted",true);
     });
   }
 };

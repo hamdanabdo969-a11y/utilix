@@ -577,16 +577,26 @@ IMPL["pdf-form-fields"]=pdfSingleTool({
       var cb=form.createCheckBox(name);
       cb.addToPage(page,opts);
       if(s.freq)cb.enableRequired();
-    }else{
+      return doc.save().then(function(bytes){
+        return {bytes:bytes,name:"utilix-form.pdf",
+          msg:B("أُضيف الحقل «","Field added: ")+name+B("» إلى الصفحة "," to page ")+pageNo};
+      });
+    }
+    /* Text field: embed a standard font and add the widget to the page
+       BEFORE setText/setFontSize — pdf-lib needs the widget's /DA entry,
+       which only exists after addToPage, otherwise it throws
+       "No /DA (default appearance) entry found". */
+    return doc.embedFont(PDFLib.StandardFonts.Helvetica).then(function(font){
       var tf=form.createTextField(name);
+      tf.addToPage(page,opts);
       var def=F(ws,"fdef").value;
       if(def)tf.setText(def);
       tf.setFontSize(Math.max(6,numVal(ws,"fsize")||12));
       if(s.fmulti)tf.enableMultiline();
       if(s.freq)tf.enableRequired();
-      tf.addToPage(page,opts);
-    }
-    return doc.save().then(function(bytes){
+      form.updateFieldAppearances(font);
+      return doc.save();
+    }).then(function(bytes){
       return {bytes:bytes,name:"utilix-form.pdf",
         msg:B("أُضيف الحقل «","Field added: ")+name+B("» إلى الصفحة "," to page ")+pageNo};
     });
@@ -1975,6 +1985,12 @@ IMPL["svg-path-inspector"]={
       var d=F(ws,"d").value.trim();
       var preview=$("#sp-preview",ws);
       if(!d){preview.innerHTML="";return;}
+      if(!/^[Mm]/.test(d)||/[^MLHVCSTQAZmlhvcstqaz0-9eE.,\s+\-]/.test(d)){
+        preview.innerHTML="";
+        showMsg(ws,B("مسار SVG غير صالح — يجب أن يبدأ بـ M ويحتوي أوامر وأرقاماً فقط",
+          "Invalid SVG path — it must start with M and contain only commands and numbers"),"err");
+        return;
+      }
       var stroke=$("#f-stroke",ws).value,fill=$("#f-fill",ws).value;
       var sw=s.sw==null?4:s.sw;
       var svg='<svg viewBox="0 0 320 200" style="width:100%;height:auto;background:var(--surface-2);border-radius:14px;margin-top:14px">'

@@ -630,9 +630,11 @@ function imageTool(cfg){
   };
 }
 function showImageResult(ws,blob,name,extraTiles){
+  var out=$("#img-out",ws);
+  if(!out)return;
   var url=URL.createObjectURL(blob);
   var tiles=extraTiles||[];
-  $("#img-out",ws).innerHTML=
+  out.innerHTML=
     (tiles.length?tilesHTML(tiles,tiles.length===3?"c3":"c2"):"")
     +'<div class="btn-row"><a class="btn primary" href="'+url+'" download="'+name+'">'
     +ICONS.download+t("download")+" · "+fmtSize(blob.size)+'</a></div>'

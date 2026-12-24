@@ -1570,7 +1570,7 @@ IMPL["video-thumbnail"]={
       +numHTML(s,"at",B("اللقطة عند الثانية","Frame at second"),1,"0.1")+'</div>'
       +'<div class="btn-row"><button class="btn primary" data-tact="go" disabled id="go-btn">'
       +ICONS.download+B("استخرج اللقطة PNG","Grab PNG frame")+'</button></div>'
-      +'<div id="thumb-out"></div>'+msgHTML();
+      +'<div id="img-out"></div>'+msgHTML();
   },
   bind:function(s,ws){
     bindCommon(s,ws);

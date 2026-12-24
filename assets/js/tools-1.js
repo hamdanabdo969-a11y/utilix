@@ -595,7 +595,7 @@ IMPL["table-gen"]=ioTool({
 function imageTool(cfg){
   return {
     html:function(s){
-      return dropHTML("image","image/*")
+      return dropHTML("image",cfg.accept||"image/*")
         +'<div id="img-area"></div>'
         +(cfg.controls?cfg.controls(s):"")
         +'<div class="btn-row"><button class="btn primary" data-tact="go" disabled id="go-btn">'+(typeof cfg.goLabel==="function"?cfg.goLabel():cfg.goLabel)+'</button>'
@@ -607,20 +607,24 @@ function imageTool(cfg){
       var imgEl=null,origFile=null,btn=$("#go-btn",ws);
       bindDrop(ws,function(files){
         var file=files[0];
-        if(!/^image\//.test(file.type)){
+        var ok=cfg.isImageFile?cfg.isImageFile(file):/^image\//.test(file.type);
+        if(!ok){
           showMsg(ws,B("هذا الملف ليس صورة","That file is not an image"),"err");return;
         }
         showMsg(ws,"","");
-        origFile=file;
-        loadImage(file,function(img,url){
-          if(!img){showMsg(ws,B("تعذّرت قراءة الصورة","Could not read that image"),"err");return;}
+        origFile=file;imgEl=null;btn.disabled=true;
+        function done(img,url){
+          if(!img){showMsg(ws,B("تعذّرت قراءة الصورة — قد لا يدعم متصفحك هذا النوع","Could not read that image — your browser may not support this type"),"err");return;}
           imgEl=img;
           $("#img-area",ws).innerHTML='<img class="preview-img" src="'+url+'" alt="">';
           $("#img-note",ws).textContent=file.name+" · "+img.naturalWidth+"×"+img.naturalHeight
             +" · "+fmtSize(file.size);
           btn.disabled=false;
           if(cfg.onLoad)cfg.onLoad(s,ws,img,file);
-        });
+        }
+        function fail(msg){showMsg(ws,msg,"err");}
+        if(cfg.decode)cfg.decode(s,ws,file,done,fail);
+        else loadImage(file,done);
       });
       onAct(ws,"go",function(){
         if(imgEl)cfg.run(s,ws,imgEl,origFile);
@@ -641,27 +645,167 @@ function showImageResult(ws,blob,name,extraTiles){
     +'<img class="preview-img" src="'+url+'" alt="">';
   tiles.forEach(function(tl){setTile(ws,tl[0],tl[2]);});
 }
+/* Lazy-load a decoder library only when a file actually needs it
+   (TIFF / HEIC): the image itself is still processed on-device. */
+var _scriptCache={};
+function loadScriptOnce(url){
+  if(_scriptCache[url])return _scriptCache[url];
+  _scriptCache[url]=new Promise(function(resolve,reject){
+    var sc=document.createElement("script");
+    sc.src=url;sc.onload=resolve;
+    sc.onerror=function(){delete _scriptCache[url];reject(new Error("load failed"));};
+    document.head.appendChild(sc);
+  });
+  return _scriptCache[url];
+}
 IMPL["image-compress"]=imageTool({
   goLabel:B("اضغط الصورة","Compress image"),
+  accept:"image/*,.heic,.heif,.tif,.tiff,.avif,.bmp,.ico,.svg,.jfif",
+  isImageFile:function(file){
+    return /^image\//.test(file.type||"")
+      ||/\.(heic|heif|tiff?|avif|bmp|ico|svg|jfif|png|jpe?g|webp|gif)$/i.test(file.name||"");
+  },
   controls:function(s){
-    return '<div class="field-2" style="margin-top:18px">'
+    return '<p class="note" style="margin-top:14px">'
+      +B("الأنواع المدعومة: JPG وPNG وWebP وGIF وBMP وAVIF وSVG وICO وTIFF وHEIC/HEIF (صور آيفون). الصورة المتحركة تُضغط كإطار أول ثابت، وTIFF وHEIC يحتاجان تحميل مفكّك إضافي أول مرة فقط ثم تتم المعالجة على جهازك دون رفع.",
+         "Supported types: JPG, PNG, WebP, GIF, BMP, AVIF, SVG, ICO, TIFF and HEIC/HEIF (iPhone photos). Animated images compress as a still first frame; TIFF and HEIC load an extra decoder once, then everything runs on your device with no uploads.")
+      +'</p><div class="field-2" style="margin-top:14px">'
       +rangeHTML(s,"quality",B("الجودة","Quality"),10,100,80,"%")
       +numHTML(s,"maxw",B("أقصى عرض (بكسل)","Max width (px)"),1600,50)+'</div>';
   },
+  decode:function(s,ws,file,done,fail){
+    var name=(file.name||"").toLowerCase(),type=file.type||"";
+    function fromBlob(blob){
+      var url=URL.createObjectURL(blob),img=new Image();
+      img.onload=function(){done(img,url);};
+      img.onerror=function(){fail(B("تعذّرت قراءة الصورة بعد فكّ ترميزها","Could not read the image after decoding it"));};
+      img.src=url;
+    }
+    if(/\.svg$/.test(name)||type==="image/svg+xml"){
+      /* SVG without width/height rasterizes tiny or not at all in some
+         browsers: give it an explicit size from its viewBox. */
+      file.text().then(function(txt){
+        var m=/viewBox\s*=\s*"([\d.\s,-]+)"/.exec(txt);
+        var hasSize=/<svg[^>]*\swidth\s*=/.test(txt);
+        if(m&&!hasSize){
+          var p=m[1].trim().split(/[\s,]+/).map(parseFloat);
+          if(p.length===4&&p[2]>0&&p[3]>0){
+            var w=Math.round(Math.min(1600,Math.max(p[2],800)));
+            var h=Math.round(w*p[3]/p[2]);
+            txt=txt.replace(/<svg/,function(t){return t+' width="'+w+'" height="'+h+'"';});
+            fromBlob(new Blob([txt],{type:"image/svg+xml"}));
+            return;
+          }
+        }
+        loadImage(file,done);
+      }).catch(function(){loadImage(file,done);});
+      return;
+    }
+    if(/\.tiff?$/.test(name)||type==="image/tiff"){
+      showMsg(ws,B("جارٍ تحميل مفكّك TIFF وفكّ الصورة على جهازك…","Loading the TIFF decoder and decoding on your device…"),"ok");
+      loadScriptOnce("https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js")
+        .then(function(){return loadScriptOnce("https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js");})
+        .then(function(){return file.arrayBuffer();})
+        .then(function(buf){
+          var ifds=UTIF.decode(buf);
+          if(!ifds||!ifds.length)throw new Error("no pages");
+          UTIF.decodeImage(buf,ifds[0]);
+          var rgba=UTIF.toRGBA8(ifds[0]);
+          var canvas=document.createElement("canvas");
+          canvas.width=ifds[0].width;canvas.height=ifds[0].height;
+          var ctx=canvas.getContext("2d");
+          var im=ctx.createImageData(canvas.width,canvas.height);
+          im.data.set(rgba);ctx.putImageData(im,0,0);
+          if(ifds.length>1)showMsg(ws,B("ملف TIFF متعدد الصفحات — ضُغطت الصفحة الأولى","Multi-page TIFF — the first page was compressed"),"ok");
+          canvasBlob(canvas,"image/png",1,function(blob){
+            if(blob)fromBlob(blob);
+            else fail(B("تعذّر فكّ صورة TIFF","Could not decode this TIFF image"));
+          });
+        })
+        .catch(function(){
+          fail(B("تعذّر فكّ صورة TIFF — تحقق من اتصالك أول مرة لتحميل المفكّك، أو حوّلها إلى JPG وحاول مجدداً",
+                 "Could not decode this TIFF — check your connection for the one-time decoder download, or convert it to JPG and retry"));
+        });
+      return;
+    }
+    if(/\.(heic|heif)$/.test(name)||type==="image/heic"||type==="image/heif"){
+      showMsg(ws,B("جارٍ تحميل مفكّك HEIC وفكّ الصورة على جهازك… قد يستغرق ثواني","Loading the HEIC decoder and decoding on your device… this can take a few seconds"),"ok");
+      loadScriptOnce("https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js")
+        .then(function(){return heic2any({blob:file,toType:"image/png"});})
+        .then(function(blob){fromBlob(Array.isArray(blob)?blob[0]:blob);})
+        .catch(function(){
+          fail(B("تعذّر فكّ صورة HEIC — تحقق من اتصالك أول مرة لتحميل المفكّك، أو من إعدادات آيفون اختر «الأكثر توافقاً» لالتقاط JPG",
+                 "Could not decode this HEIC image — check your connection for the one-time decoder download, or set iPhone camera to Most Compatible for JPG"));
+        });
+      return;
+    }
+    loadImage(file,function(img,url){
+      if(img)done(img,url);
+      else fail(B("متصفحك لا يستطيع قراءة هذا النوع من الصور — جرّب متصفحاً أحدث أو حوّلها إلى JPG/PNG",
+                   "Your browser cannot read this image type — try a newer browser or convert it to JPG/PNG"));
+    });
+  },
   run:function(s,ws,img,file){
     var scale=Math.min(1,(s.maxw||1600)/img.naturalWidth);
-    var canvas=document.createElement("canvas");
-    canvas.width=Math.round(img.naturalWidth*scale);
-    canvas.height=Math.round(img.naturalHeight*scale);
-    canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
-    canvasBlob(canvas,"image/jpeg",(s.quality||80)/100,function(blob){
-      if(!blob)return;
-      var saved=Math.max(0,Math.round((1-blob.size/file.size)*100));
-      showImageResult(ws,blob,"utilix-compressed.jpg",[
+    var W=Math.max(1,Math.round(img.naturalWidth*scale));
+    var H=Math.max(1,Math.round(img.naturalHeight*scale));
+    var q=(s.quality||80)/100;
+    /* Detect transparency on a small sample: JPEG would turn it black
+       and PNG screenshots often grow when forced to JPEG, so the format
+       must follow the image, not be fixed. */
+    var probe=document.createElement("canvas");
+    probe.width=Math.min(64,W);probe.height=Math.min(64,H);
+    var pctx=probe.getContext("2d",{willReadFrequently:true});
+    pctx.drawImage(img,0,0,probe.width,probe.height);
+    var hasAlpha=false;
+    try{
+      var data=pctx.getImageData(0,0,probe.width,probe.height).data;
+      for(var i=3;i<data.length;i+=4){if(data[i]<255){hasAlpha=true;break;}}
+    }catch(e){}
+    function encode(type,whiteBg){
+      return new Promise(function(resolve){
+        var canvas=document.createElement("canvas");
+        canvas.width=W;canvas.height=H;
+        var ctx=canvas.getContext("2d");
+        if(whiteBg){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,W,H);}
+        ctx.drawImage(img,0,0,W,H);
+        canvasBlob(canvas,type,q,function(blob){
+          /* Safari may silently fall back to PNG for WebP: trust blob.type */
+          resolve(blob&&blob.type===type?blob:null);
+        });
+      });
+    }
+    var jobs=hasAlpha
+      ?[encode("image/webp",false),encode("image/png",false)]
+      :[encode("image/jpeg",true),encode("image/webp",false),encode("image/png",false)];
+    showMsg(ws,B("جارٍ الضغط…","Compressing…"),"ok");
+    Promise.all(jobs).then(function(blobs){
+      var best=null;
+      blobs.forEach(function(b){if(b&&(!best||b.size<best.size))best=b;});
+      if(!best){showMsg(ws,B("تعذّر ضغط الصورة في هذا المتصفح","Could not compress this image in this browser"),"err");return;}
+      var base=(file.name||"image").replace(/\.[^.]+$/,"")||"image";
+      if(best.size>=file.size){
+        /* Already optimized: never hand back a bigger file as "compressed" */
+        showImageResult(ws,file,file.name,[
+          ["r-orig",B("الحجم الأصلي","Original"),fmtSize(file.size)],
+          ["r-new",B("أصغر ناتج ممكن","Smallest possible"),fmtSize(best.size)],
+          ["r-saved",B("وفّرت","You saved"),"0%"]
+        ]);
+        showMsg(ws,B("صورتك مضغوطة أصلاً — أي إعادة ضغط ستكبّرها، فالتنزيل هو ملفك الأصلي كما هو. جرّب خفض الجودة أو أقصى عرض إن أردت حجماً أصغر.",
+          "Your image is already optimized — re-compressing would only make it bigger, so the download is your original file. Lower the quality or max width if you need it smaller."),"ok");
+        return;
+      }
+      var ext={"image/jpeg":"jpg","image/webp":"webp","image/png":"png"}[best.type]||"jpg";
+      var saved=Math.round((1-best.size/file.size)*100);
+      showImageResult(ws,best,base+"-compressed."+ext,[
         ["r-orig",B("الحجم الأصلي","Original"),fmtSize(file.size)],
-        ["r-new",B("الحجم الجديد","New size"),fmtSize(blob.size)],
+        ["r-new",B("الحجم الجديد","New size"),fmtSize(best.size)],
         ["r-saved",B("وفّرت","You saved"),saved+"%"]
       ]);
+      showMsg(ws,B("اخترنا أصغر صيغة تلقائياً: ","Smallest format chosen automatically: ")
+        +ext.toUpperCase()
+        +(hasAlpha?B(" — مع الحفاظ على الشفافية"," — transparency preserved"):"")
+        +(best.type==="image/png"?B(" (دون فقدان جودة)"," (lossless)"):""),"ok");
     });
   }
 });
@@ -930,7 +1074,9 @@ IMPL["images-to-pdf"]={
                 if(!img){resolve();return;}
                 var canvas=document.createElement("canvas");
                 canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-                canvas.getContext("2d").drawImage(img,0,0);
+                var cctx=canvas.getContext("2d");
+                cctx.fillStyle="#ffffff";cctx.fillRect(0,0,canvas.width,canvas.height);
+                cctx.drawImage(img,0,0);
                 canvasBlob(canvas,"image/jpeg",0.92,function(blob){
                   blob.arrayBuffer().then(function(buf){
                     return doc.embedJpg(buf);

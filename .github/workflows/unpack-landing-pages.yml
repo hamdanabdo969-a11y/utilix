@@ -1,0 +1,22 @@
+name: Unpack landing pages
+on:
+  push:
+    branches: [main]
+    paths: ["tools.zip"]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and commit
+        run: |
+          unzip -o tools.zip
+          rm tools.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools
+          git add -u tools.zip
+          git commit -m "Unpack 501 SEO landing pages into tools/"
+          git push

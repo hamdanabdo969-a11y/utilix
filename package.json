@@ -1,0 +1,14 @@
+{
+  "name": "utilix",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Utilix — static vanilla HTML/CSS/JS toolkit (zero dependencies; package.json exists only so the preview container can serve static files on port 3000).",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js"
+  },
+  "dependencies": {}
+}

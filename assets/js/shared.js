@@ -17,9 +17,14 @@ window.TK.ICONS = {
   close: [["path", { d: "M18 6L6 18M6 6l12 12" }]],
   star: [["path", { d: "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z" }]],
   "star-filled": [["path", { d: "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z", fill: "currentColor" }]],
+  pin: [["path", { d: "M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5V3h-9v2H8a1 1 0 0 1 1 1v4.76z" }]],
+  "pin-filled": [["path", { d: "M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5V3h-9v2H8a1 1 0 0 1 1 1v4.76z", fill: "currentColor" }]],
   "arrow-right": [["path", { d: "M5 12h14M13 6l6 6-6 6" }]],
   "chevron-right": [["path", { d: "M9 6l6 6-6 6" }]],
   upload: [["path", { d: "M12 16V4M7 9l5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" }]],
+  download: [["path", { d: "M12 4v12M7 11l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" }]],
+  save: [["path", { d: "M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" }], ["path", { d: "M7 3v5h8V3M8 21v-6h8v6" }]],
+  minus: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "M8 12h8" }]],
   shield: [["path", { d: "M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" }], ["path", { d: "M9.5 12.2l1.8 1.8 3.5-3.8" }]],
   "user-off": [["circle", { cx: 10, cy: 8, r: 4 }], ["path", { d: "M3 20a7 7 0 0 1 11-5.7M16 14l5 5M21 14l-5 5" }]],
   offline: [["path", { d: "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01" }]],
@@ -182,6 +187,156 @@ window.TK.input = function (type, ph, val) { var i = document.createElement("inp
 window.TK.button = function (label, cls, fn) { var b = window.TK.el("button", "btn " + (cls || "btn-primary"), label); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
 window.TK.note = function (text) { return window.TK.el("p", "note", text); };
 window.TK.resultBox = function () { var d = window.TK.el("div", "result"); d.hidden = true; return d; };
+/* Shared Favorites / Pinning Store (localStorage key: tk_fav, cross-tab synced). */
+window.TK.favorites = (function () {
+  var STORAGE_KEY = "tk_fav";
+  var listeners = [];
+
+  function sanitize(arr) {
+    if (!Array.isArray(arr)) return [];
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var slug = arr[i];
+      if (typeof slug === "string" && slug.length > 0 && !seen[slug]) {
+        seen[slug] = true;
+        out.push(slug);
+      }
+    }
+    return out;
+  }
+
+  function read() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      return sanitize(JSON.parse(raw));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  var items = read();
+
+  function persist() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (e) {}
+  }
+
+  function emit(change) {
+    var snapshot = items.slice();
+    for (var i = 0; i < listeners.length; i++) {
+      try { listeners[i](snapshot, change); } catch (e) {}
+    }
+  }
+
+  function list() {
+    return items.slice();
+  }
+
+  function has(slug) {
+    return items.indexOf(slug) !== -1;
+  }
+
+  function add(slug) {
+    if (typeof slug !== "string" || !slug || has(slug)) return false;
+    items.push(slug);
+    persist();
+    emit({ action: "add", slug: slug, on: true });
+    return true;
+  }
+
+  function insert(slug, index) {
+    if (typeof slug !== "string" || !slug) return false;
+    var existing = items.indexOf(slug);
+    if (existing !== -1) items.splice(existing, 1);
+    var pos = typeof index === "number" ? Math.max(0, Math.min(index, items.length)) : items.length;
+    items.splice(pos, 0, slug);
+    persist();
+    emit({ action: "insert", slug: slug, index: pos, on: true });
+    return true;
+  }
+
+  function remove(slug) {
+    var idx = items.indexOf(slug);
+    if (idx === -1) return -1;
+    items.splice(idx, 1);
+    persist();
+    emit({ action: "remove", slug: slug, index: idx, on: false });
+    return idx;
+  }
+
+  function toggle(slug) {
+    var idx = items.indexOf(slug);
+    if (idx !== -1) {
+      remove(slug);
+      return { removed: true, index: idx, on: false };
+    }
+    add(slug);
+    return { removed: false, index: items.length - 1, on: true };
+  }
+
+  function move(slug, delta) {
+    var idx = items.indexOf(slug);
+    if (idx === -1) return false;
+    var target = idx + (delta < 0 ? -1 : 1);
+    if (target < 0 || target >= items.length) return false;
+    var tmp = items[idx];
+    items[idx] = items[target];
+    items[target] = tmp;
+    persist();
+    emit({ action: "reorder", slug: slug, from: idx, to: target });
+    return true;
+  }
+
+  function clear() {
+    var prev = items.slice();
+    if (!prev.length) return prev;
+    items = [];
+    persist();
+    emit({ action: "clear", prev: prev });
+    return prev;
+  }
+
+  function restoreAll(prev) {
+    items = sanitize(prev);
+    persist();
+    emit({ action: "restore" });
+  }
+
+  function subscribe(fn) {
+    if (typeof fn !== "function") return function () {};
+    listeners.push(fn);
+    return function () {
+      var idx = listeners.indexOf(fn);
+      if (idx !== -1) listeners.splice(idx, 1);
+    };
+  }
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("storage", function (e) {
+      if (e.key !== STORAGE_KEY && e.key !== null) return;
+      items = read();
+      emit({ action: "sync" });
+    });
+  }
+
+  return {
+    KEY: STORAGE_KEY,
+    list: list,
+    has: has,
+    add: add,
+    insert: insert,
+    remove: remove,
+    toggle: toggle,
+    move: move,
+    clear: clear,
+    restoreAll: restoreAll,
+    subscribe: subscribe
+  };
+})();
+
 /* Tool registry for render functions: registerTool(slug, fn) in each category file.
    fn(box) may optionally return a cleanup function invoked when leaving the tool route. */
 window.TOOL_RENDERERS = window.TOOL_RENDERERS || {};

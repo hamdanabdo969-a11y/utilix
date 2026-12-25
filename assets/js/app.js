@@ -16,6 +16,7 @@
   var topSearchKbd = document.getElementById("topSearchKbd");
   var isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
   var currentToolCleanup = null;
+  var currentHeroCleanup = null;
   var dragDepth = 0;
 
   var CAT_TONES = {
@@ -23,6 +24,160 @@
     design: "ochre", files: "moss", utilities: "stone", business: "ochre",
     social: "moss", security: "pine", media: "stone"
   };
+
+  /* Lazy-loaded tool bundles (parallel download, strict execution order via async=false). */
+  var TOOL_SCRIPTS = [
+    "assets/js/tools-shared.js",
+    "assets/js/tools-helpers.js",
+    "assets/js/tools-1.js",
+    "assets/js/tools-2.js",
+    "assets/js/tools-3.js",
+    "assets/js/tools-4.js",
+    "assets/js/tools-5.js",
+    "assets/js/tools-6.js",
+    "assets/js/tools-7.js",
+    "assets/js/tools-8.js",
+    "assets/js/tools-register.js"
+  ];
+  var loadedToolScripts = {};
+  var toolsLoaded = false;
+  var toolsPromise = null;
+
+  var CDN_LIBS = {
+    pdf: {
+      url: "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
+      test: function () { return !!window.PDFLib; }
+    },
+    zip: {
+      url: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
+      test: function () { return !!window.JSZip; }
+    },
+    qr: {
+      url: "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+      test: function () { return !!window.QRCode; }
+    }
+  };
+  var cdnPromises = {};
+  var ZIP_SLUGS = {
+    "zip-create": 1, "zip-view": 1, "image-favicon": 1, "batch-rename": 1,
+    "file-split": 1, "pdf-pages-zip": 1, "pdf-extract-images": 1,
+    "insta-grid-splitter": 1, "image-grid-split": 1, "highlight-covers": 1,
+    "docx-to-text": 1, "xlsx-to-csv": 1, "pptx-to-text": 1, "epub-info": 1
+  };
+  var QR_SLUGS = { "qr": 1, "wifi-qr": 1, "vcard-qr": 1 };
+  var PDF_EXTRA_SLUGS = { "images-to-pdf": 1, "text-to-pdf": 1 };
+
+  function ensureToolsLoaded() {
+    if (toolsLoaded) return Promise.resolve();
+    if (toolsPromise) return toolsPromise;
+    var pending = TOOL_SCRIPTS.filter(function (src) { return !loadedToolScripts[src]; });
+    if (!pending.length) {
+      toolsLoaded = true;
+      return Promise.resolve();
+    }
+    toolsPromise = new Promise(function (resolve, reject) {
+      var done = 0;
+      var failed = null;
+      pending.forEach(function (src) {
+        var sc = document.createElement("script");
+        sc.src = src;
+        sc.async = false;
+        sc.onload = function () {
+          loadedToolScripts[src] = true;
+          done++;
+          if (done === pending.length) {
+            if (failed) {
+              delete loadedToolScripts["assets/js/tools-register.js"];
+              toolsPromise = null;
+              reject(failed);
+            } else {
+              toolsLoaded = true;
+              resolve();
+            }
+          }
+        };
+        sc.onerror = function () {
+          if (sc.parentNode) sc.parentNode.removeChild(sc);
+          failed = failed || new Error("Failed to load " + src);
+          done++;
+          if (done === pending.length) {
+            toolsPromise = null;
+            reject(failed);
+          }
+        };
+        document.head.appendChild(sc);
+      });
+    });
+    return toolsPromise;
+  }
+
+  function loadCdnLib(key) {
+    var lib = CDN_LIBS[key];
+    if (!lib || lib.test()) return Promise.resolve();
+    if (cdnPromises[key]) return cdnPromises[key];
+    cdnPromises[key] = new Promise(function (resolve) {
+      var sc = document.createElement("script");
+      sc.src = lib.url;
+      sc.async = true;
+      sc.onload = function () { resolve(); };
+      sc.onerror = function () {
+        if (sc.parentNode) sc.parentNode.removeChild(sc);
+        delete cdnPromises[key];
+        /* Resolve gracefully: the tool itself displays a clear libMissing notice offline. */
+        resolve();
+      };
+      document.head.appendChild(sc);
+    });
+    return cdnPromises[key];
+  }
+
+  function ensureLibsForTool(tool, slug) {
+    var needs = [];
+    if (tool && (tool.cat === "pdf" || PDF_EXTRA_SLUGS[slug])) needs.push("pdf");
+    if ((tool && tool.cat === "files") || ZIP_SLUGS[slug]) needs.push("zip");
+    if (QR_SLUGS[slug]) needs.push("qr");
+    if (!needs.length) return Promise.resolve();
+    return Promise.all(needs.map(loadCdnLib));
+  }
+
+  function runIdle(fn, timeout) {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(fn, { timeout: timeout || 2000 });
+    } else {
+      window.setTimeout(fn, 600);
+    }
+  }
+
+  function isSaveDataEnabled() {
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    return !!(conn && conn.saveData);
+  }
+
+  function mountToolRenderer(box, slug) {
+    box.innerHTML = "";
+    var fn = window.TOOL_RENDERERS[slug];
+    if (fn) {
+      try {
+        var cleanup = fn(box);
+        if (typeof cleanup === "function") {
+          currentToolCleanup = cleanup;
+        } else if (cleanup && typeof cleanup.destroy === "function") {
+          currentToolCleanup = function () { cleanup.destroy(); };
+        }
+      } catch (e) {
+        var errBox = window.TK.el("div", "callout callout-error");
+        errBox.setAttribute("role", "alert");
+        errBox.appendChild(window.TK.icon("alert-circle", "ico-sm"));
+        errBox.appendChild(window.TK.el("span", "", window.t("toolFailed") + e.message));
+        box.appendChild(errBox);
+      }
+    } else {
+      var warnBox = window.TK.el("div", "callout callout-warning");
+      warnBox.appendChild(window.TK.icon("alert-triangle", "ico-sm"));
+      warnBox.appendChild(window.TK.el("span", "", window.t("toolNotImpl")));
+      box.appendChild(warnBox);
+    }
+  }
 
   /* ========================================================================
      Scroll-reveal motion (2026-12-22, user's request): as the user scrolls
@@ -37,12 +192,13 @@
     !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   var revealObserver = null;
   var REVEAL_SELECTORS = [
-    ".hero-intro", ".bento-featured", ".bento-drop", ".section-head",
-    ".dir-panel", ".cat-block > h2", ".empty-state", ".site-footer"
+    ".bento-featured", ".bento-drop", ".section-head",
+    ".dir-panel", ".cat-block > h2", ".empty-state", ".site-footer",
+    ".cap-strip", ".marquee-ribbon"
   ].join(",");
   var REVEAL_POP_SELECTORS = [
     ".featured-tool-row", ".trust-item", ".cat-tile", ".card", ".doc-card",
-    ".hero-chips .chip"
+    ".cap-item"
   ].join(",");
 
   function revealNow(el) {
@@ -133,12 +289,647 @@
     }
   }
 
-  var favs = readSlugList("tk_fav");
+  var favStore = window.TK.favorites;
   var recents = readSlugList("tk_recent");
-  function saveFavs() { storageSet("tk_fav", JSON.stringify(favs)); }
   function saveRecents() { storageSet("tk_recent", JSON.stringify(recents)); }
   function pushRecent(slug) { recents = [slug].concat(recents.filter(function (s) { return s !== slug; })).slice(0, 12); saveRecents(); }
-  function isFav(slug) { return favs.indexOf(slug) !== -1; }
+  function isFav(slug) { return favStore.has(slug); }
+
+  var QUICK_LABELS = {
+    en: { bar: "Quick access", unpin: "Unpin", manage: "Manage", movePrev: "Move earlier", moveNext: "Move later", clearAll: "Clear pinned", cleared: "Pinned tools cleared" },
+    ar: { bar: "وصول سريع", unpin: "إلغاء التثبيت", manage: "إدارة", movePrev: "تقديم", moveNext: "تأخير", clearAll: "مسح المثبّتة", cleared: "تم مسح الأدوات المثبّتة" },
+    es: { bar: "Acceso rápido", unpin: "Desanclar", manage: "Gestionar", movePrev: "Mover antes", moveNext: "Mover después", clearAll: "Borrar fijadas", cleared: "Herramientas fijadas borradas" },
+    fr: { bar: "Accès rapide", unpin: "Désépingler", manage: "Gérer", movePrev: "Avancer", moveNext: "Reculer", clearAll: "Tout effacer", cleared: "Outils épinglés effacés" },
+    de: { bar: "Schnellzugriff", unpin: "Lösen", manage: "Verwalten", movePrev: "Vor", moveNext: "Zurück", clearAll: "Alle lösen", cleared: "Angeheftete Tools gelöscht" },
+    pt: { bar: "Acesso rápido", unpin: "Desafixar", manage: "Gerir", movePrev: "Mover antes", moveNext: "Mover depois", clearAll: "Limpar fixadas", cleared: "Ferramentas fixadas limpas" },
+    ru: { bar: "Быстрый доступ", unpin: "Открепить", manage: "Управление", movePrev: "Раньше", moveNext: "Позже", clearAll: "Очистить", cleared: "Закреплённые удалены" },
+    zh: { bar: "快速访问", unpin: "取消固定", manage: "管理", movePrev: "前移", moveNext: "后移", clearAll: "清空固定", cleared: "已清空固定工具" },
+    hi: { bar: "त्वरित पहुँच", unpin: "हटाएँ", manage: "प्रबंधित करें", movePrev: "पहले ले जाएँ", moveNext: "बाद में ले जाएँ", clearAll: "सब हटाएँ", cleared: "पिन किए गए टूल हटाए गए" },
+    ja: { bar: "クイック", unpin: "ピン解除", manage: "管理", movePrev: "前へ", moveNext: "後ろへ", clearAll: "すべて解除", cleared: "ピン留めをクリアしました" }
+  };
+  function ql(key) {
+    var lang = window.TK_LANG || document.documentElement.lang || "en";
+    var pack = QUICK_LABELS[lang] || QUICK_LABELS.en;
+    return pack[key] || QUICK_LABELS.en[key] || key;
+  }
+
+  var EX_LABELS = {
+    en: {
+      capTitle: "Browser Capabilities",
+      capSub: "Live local engine check — detected right now in your browser",
+      capAvailable: "Available",
+      capUnavailable: "Unavailable",
+      capCrypto: "Web Crypto",
+      capCanvas: "Canvas 2D",
+      capAudio: "Web Audio",
+      capSw: "Service Worker",
+      capStorage: "Local Storage",
+      capClipboard: "Clipboard API",
+      exportBtn: "Export JSON",
+      importBtn: "Import JSON",
+      exportedToast: "Backup JSON downloaded",
+      importedToast: "Backup restored",
+      importInvalid: "Invalid backup file. Expected a Utilix JSON export.",
+      importNoChanges: "No valid settings found in this backup file.",
+      importConfirmNote: "Previous pinned tools replaced",
+      draftToggle: "Save draft locally",
+      draftActive: "Saving draft locally",
+      draftClear: "Clear draft",
+      draftCleared: "Tool draft cleared",
+      draftRestored: "Local draft restored",
+      draftNote: "Stored on this device only (passwords & files excluded)",
+      palHintPin: "Pin tool",
+      palHintJump: "Pinned",
+      pinOnlyOnTool: "Open a tool first to pin it",
+      offlineMsg: "You are offline — cached tools still run locally on this device.",
+      installBtn: "Install App",
+      installTitle: "Install Utilix",
+      installIosBody: "To install Utilix on your iPhone or iPad, tap the Share button in Safari, then choose Add to Home Screen.",
+      installDone: "Utilix installed on this device"
+    },
+    ar: {
+      capTitle: "قدرات المتصفح المباشرة",
+      capSub: "فحص فوري لمحرّك التشغيل المحلي في متصفحك الآن",
+      capAvailable: "متاح",
+      capUnavailable: "غير متاح",
+      capCrypto: "Web Crypto",
+      capCanvas: "Canvas 2D",
+      capAudio: "Web Audio",
+      capSw: "Service Worker",
+      capStorage: "التخزين المحلي",
+      capClipboard: "الحافظة Clipboard",
+      exportBtn: "تصدير JSON",
+      importBtn: "استيراد JSON",
+      exportedToast: "تم تنزيل ملف النسخة الاحتياطية",
+      importedToast: "تمت استعادة النسخة الاحتياطية",
+      importInvalid: "ملف غير صالح. الرجاء اختيار ملف JSON مُصدَّر من يوتيليكس.",
+      importNoChanges: "لم يتم العثور على إعدادات صالحة في هذا الملف.",
+      importConfirmNote: "تم استبدال الأدوات المثبّتة السابقة",
+      draftToggle: "حفظ المسودة محلياً",
+      draftActive: "الحفظ المحلي مفعّل",
+      draftClear: "مسح المسودة",
+      draftCleared: "تم مسح مسودة الأداة",
+      draftRestored: "تمت استعادة المسودة المحلية",
+      draftNote: "محفوظة على جهازك فقط (تُستثنى كلمات المرور والملفات)",
+      palHintPin: "تثبيت",
+      palHintJump: "مثبّتة",
+      pinOnlyOnTool: "افتح أداة أولاً لتثبيتها",
+      offlineMsg: "أنت غير متصل بالإنترنت — الأدوات المخزّنة محلياً ما زالت تعمل على جهازك.",
+      installBtn: "تثبيت التطبيق",
+      installTitle: "تثبيت يوتيليكس",
+      installIosBody: "لتثبيت يوتيليكس على الآيفون أو الآيباد، اضغط على زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».",
+      installDone: "تم تثبيت يوتيليكس على هذا الجهاز"
+    }
+  };
+  function xl(key) {
+    var lang = window.TK_LANG || document.documentElement.lang || "en";
+    var pack = lang === "ar" ? EX_LABELS.ar : EX_LABELS.en;
+    return pack[key] || EX_LABELS.en[key] || key;
+  }
+
+  /* Live Browser Capabilities Strip (real runtime feature detection) */
+  function detectBrowserCapabilities() {
+    var hasCrypto = false;
+    try { hasCrypto = !!(window.crypto && window.crypto.subtle); } catch (e) {}
+
+    var hasCanvas = false;
+    try {
+      var cv = document.createElement("canvas");
+      hasCanvas = !!(cv && cv.getContext && cv.getContext("2d"));
+    } catch (e) {}
+
+    var hasAudio = !!(window.AudioContext || window.webkitAudioContext);
+    var hasSw = "serviceWorker" in navigator;
+
+    var hasStorage = false;
+    try {
+      var probe = "__utilix_cap__";
+      localStorage.setItem(probe, "1");
+      hasStorage = localStorage.getItem(probe) === "1";
+      localStorage.removeItem(probe);
+    } catch (e) {}
+
+    var hasClipboard = !!(navigator.clipboard && typeof navigator.clipboard.writeText === "function");
+
+    return [
+      { key: "capCrypto", ok: hasCrypto },
+      { key: "capCanvas", ok: hasCanvas },
+      { key: "capAudio", ok: hasAudio },
+      { key: "capSw", ok: hasSw },
+      { key: "capStorage", ok: hasStorage },
+      { key: "capClipboard", ok: hasClipboard }
+    ];
+  }
+
+  function renderCapabilitiesStrip() {
+    var caps = detectBrowserCapabilities();
+    var okCount = 0;
+    for (var i = 0; i < caps.length; i++) if (caps[i].ok) okCount++;
+
+    var sec = window.TK.el("section", "cap-strip");
+    sec.setAttribute("aria-label", xl("capTitle"));
+
+    var head = window.TK.el("div", "cap-strip-head");
+    var headText = window.TK.el("div", "cap-strip-title-wrap");
+    headText.appendChild(window.TK.el("h2", "cap-strip-title", xl("capTitle")));
+    headText.appendChild(window.TK.el("p", "cap-strip-sub", xl("capSub")));
+    head.appendChild(headText);
+    var ratioEl = window.TK.el("span", "cap-strip-ratio", okCount + " / " + caps.length);
+    ratioEl.setAttribute("data-count-target", String(okCount));
+    ratioEl.setAttribute("data-count-suffix", " / " + caps.length);
+    head.appendChild(ratioEl);
+    sec.appendChild(head);
+
+    var list = window.TK.el("ul", "cap-list");
+    caps.forEach(function (cap) {
+      var li = window.TK.el("li", "cap-item" + (cap.ok ? " is-ok" : " is-off"));
+      var ico = window.TK.icon(cap.ok ? "check" : "minus", "ico-sm cap-ico");
+      li.appendChild(ico);
+      var txt = window.TK.el("div", "cap-item-text");
+      txt.appendChild(window.TK.el("span", "cap-item-name", xl(cap.key)));
+      txt.appendChild(window.TK.el("span", "cap-item-state", xl(cap.ok ? "capAvailable" : "capUnavailable")));
+      li.appendChild(txt);
+      list.appendChild(li);
+    });
+    sec.appendChild(list);
+    return sec;
+  }
+
+  /* Fuzzy scoring & pinned-first ranking for Command Palette */
+  function fuzzyScore(text, query) {
+    var hay = String(text || "").toLowerCase();
+    var needle = String(query || "").trim().toLowerCase();
+    if (!needle) return 0;
+    if (hay === needle) return 1000;
+    if (hay.indexOf(needle) === 0) return 800 - Math.min(hay.length, 80);
+    var subIdx = hay.indexOf(needle);
+    if (subIdx !== -1) {
+      var wordBoundary = subIdx === 0 || /[\s\-_\/]/.test(hay.charAt(subIdx - 1));
+      return (wordBoundary ? 620 : 460) - Math.min(subIdx, 120);
+    }
+    /* Subsequence fuzzy score */
+    var hi = 0, ni = 0, score = 0, streak = 0;
+    while (hi < hay.length && ni < needle.length) {
+      if (hay.charAt(hi) === needle.charAt(ni)) {
+        streak++;
+        var atStart = hi === 0 || /[\s\-_\/]/.test(hay.charAt(hi - 1));
+        score += 12 + streak * 8 + (atStart ? 18 : 0);
+        ni++;
+      } else {
+        streak = 0;
+      }
+      hi++;
+    }
+    return ni === needle.length ? Math.max(40, score - Math.min(hay.length, 60)) : 0;
+  }
+
+  function rankToolsForPalette(rawQuery) {
+    var q = (rawQuery || "").trim().toLowerCase();
+    var pinnedList = favStore.list();
+    var pinnedOrder = {};
+    for (var p = 0; p < pinnedList.length; p++) pinnedOrder[pinnedList[p]] = p;
+
+    if (!q) {
+      var ordered = [];
+      for (var i = 0; i < pinnedList.length; i++) {
+        var pt = window.toolBySlug(pinnedList[i]);
+        if (pt) ordered.push(pt);
+      }
+      window.TOOLS.forEach(function (tool) {
+        if (!Object.prototype.hasOwnProperty.call(pinnedOrder, tool.slug)) {
+          ordered.push(tool);
+        }
+      });
+      return ordered;
+    }
+
+    var tokens = q.split(/\s+/).filter(Boolean);
+    var scored = [];
+    window.TOOLS.forEach(function (tool) {
+      var n = tool.name || {}, d = tool.desc || {}, k = tool.kw || {};
+      var cat = window.catById(tool.cat), cn = (cat && cat.name) || {};
+      var activeName = window.toolName(tool);
+      var primaryHay = [activeName, n.en || "", n.ar || "", tool.slug || ""].join(" ");
+      var fullHay = [primaryHay, d.en || "", d.ar || "", k.en || "", k.ar || "", tool.cat || ""]
+        .concat(Object.keys(cn).map(function (l) { return cn[l]; })).join(" ");
+
+      var total = 0;
+      var matched = true;
+      for (var t = 0; t < tokens.length; t++) {
+        var tok = tokens[t];
+        var sName = fuzzyScore(primaryHay, tok);
+        var sFull = fuzzyScore(fullHay, tok);
+        var best = Math.max(sName * 1.4, sFull);
+        if (best <= 0) { matched = false; break; }
+        total += best;
+      }
+      if (!matched) return;
+      var isPinned = Object.prototype.hasOwnProperty.call(pinnedOrder, tool.slug);
+      if (isPinned) total += 320 - Math.min(pinnedOrder[tool.slug], 20);
+      scored.push({ tool: tool, score: total, pinned: isPinned, order: isPinned ? pinnedOrder[tool.slug] : 999 });
+    });
+
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return window.toolName(a.tool).localeCompare(window.toolName(b.tool), window.TK_LANG);
+    });
+    return scored.map(function (entry) { return entry.tool; });
+  }
+
+  /* Export & Import Favorites + Settings JSON */
+  function exportUserData() {
+    var payload = {
+      app: "utilix",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      favorites: favStore.list(),
+      recents: recents.slice(),
+      theme: theme,
+      lang: window.TK_LANG || "en"
+    };
+    window.TK.downloadText(JSON.stringify(payload, null, 2), "utilix-backup.json", "application/json;charset=utf-8");
+    window.TK.toast(xl("exportedToast"), { type: "success" });
+  }
+
+  function sanitizeSlugList(list) {
+    if (!Array.isArray(list)) return [];
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var slug = list[i];
+      if (typeof slug === "string" && slug && !seen[slug] && window.toolBySlug(slug)) {
+        seen[slug] = true;
+        out.push(slug);
+      }
+    }
+    return out;
+  }
+
+  function importUserData(file) {
+    if (!file) return;
+    window.TK.readFileAsText(file).then(function (raw) {
+      var data;
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        window.TK.toast(xl("importInvalid"), { type: "error" });
+        return;
+      }
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        window.TK.toast(xl("importInvalid"), { type: "error" });
+        return;
+      }
+      if (data.app && data.app !== "utilix") {
+        window.TK.toast(xl("importInvalid"), { type: "error" });
+        return;
+      }
+
+      var applied = false;
+      var prevFavs = favStore.list();
+
+      if (Array.isArray(data.favorites)) {
+        var validFavs = sanitizeSlugList(data.favorites);
+        favStore.restoreAll(validFavs);
+        applied = true;
+      }
+      if (Array.isArray(data.recents)) {
+        recents = sanitizeSlugList(data.recents).slice(0, 12);
+        saveRecents();
+        applied = true;
+      }
+      if (data.theme === "dark" || data.theme === "light") {
+        theme = data.theme;
+        storageSet("tk_theme", theme);
+        applyTheme();
+        applied = true;
+      }
+      var supported = (window.APP_CONFIG && Array.isArray(window.APP_CONFIG.supportedLangs))
+        ? window.APP_CONFIG.supportedLangs
+        : ["en", "ar"];
+      if (typeof data.lang === "string" && supported.indexOf(data.lang) !== -1) {
+        if (data.lang !== window.TK_LANG) {
+          window.setLang(data.lang);
+          if (typeof syncLangMenu === "function") syncLangMenu();
+        }
+        applied = true;
+      }
+
+      if (!applied) {
+        window.TK.toast(xl("importNoChanges"), { type: "warning" });
+        return;
+      }
+
+      render();
+      window.TK.toast(xl("importedToast"), {
+        type: "success",
+        actionLabel: window.t("undo"),
+        onAction: function () {
+          favStore.restoreAll(prevFavs);
+        }
+      });
+    }).catch(function () {
+      window.TK.toast(xl("importInvalid"), { type: "error" });
+    });
+  }
+
+  /* Optional per-tool local input drafts in localStorage (opt-in, skips passwords & files) */
+  function draftFlagKey(slug) { return "tk_draft_on:" + slug; }
+  function draftDataKey(slug) { return "tk_draft:" + slug; }
+
+  function isDraftEligible(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName.toLowerCase();
+    if (tag === "textarea" || tag === "select") return true;
+    if (tag !== "input") return false;
+    var type = (el.getAttribute("type") || "text").toLowerCase();
+    if (type === "password" || type === "file" || type === "hidden" ||
+        type === "submit" || type === "button" || type === "reset" || type === "image") {
+      return false;
+    }
+    return true;
+  }
+
+  function getDraftFields(box) {
+    var nodes = box.querySelectorAll("textarea, select, input");
+    var out = [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (isDraftEligible(nodes[i])) out.push(nodes[i]);
+    }
+    return out;
+  }
+
+  function draftFieldKey(el, idx) {
+    if (el.id) return "id:" + el.id;
+    var name = el.getAttribute("name");
+    var type = (el.getAttribute("type") || "").toLowerCase();
+    if (name) {
+      if (type === "radio") return "radio:" + name + ":" + (el.value || idx);
+      return "name:" + name;
+    }
+    var dk = el.getAttribute("data-k") || el.getAttribute("data-f");
+    if (dk) return "dk:" + dk;
+    return "idx:" + idx;
+  }
+
+  function readDraftMap(slug) {
+    try {
+      var parsed = JSON.parse(storageGet(draftDataKey(slug), "{}"));
+      return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function hasDraftData(slug) {
+    var map = readDraftMap(slug);
+    for (var k in map) {
+      if (Object.prototype.hasOwnProperty.call(map, k)) return true;
+    }
+    return false;
+  }
+
+  function setupToolDrafts(wrap, box, slug) {
+    var prevBar = wrap.querySelector(".draft-bar");
+    if (prevBar) prevBar.remove();
+
+    var fields = getDraftFields(box);
+    if (!fields.length) return;
+
+    var enabled = storageGet(draftFlagKey(slug), "0") === "1";
+    var saveTimer = null;
+    var restoring = false;
+
+    var bar = window.TK.el("div", "draft-bar");
+    var actions = window.TK.el("div", "draft-actions");
+
+    var toggleBtn = window.TK.el("button", "draft-btn" + (enabled ? " is-active" : ""));
+    toggleBtn.type = "button";
+    var clearBtn = window.TK.el("button", "draft-btn draft-clear-btn");
+    clearBtn.type = "button";
+    clearBtn.appendChild(window.TK.icon("trash", "ico-sm"));
+    clearBtn.appendChild(window.TK.el("span", "", xl("draftClear")));
+
+    function syncBar() {
+      toggleBtn.classList.toggle("is-active", enabled);
+      toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+      toggleBtn.innerHTML = "";
+      toggleBtn.appendChild(window.TK.icon(enabled ? "check" : "save", "ico-sm"));
+      toggleBtn.appendChild(window.TK.el("span", "", xl(enabled ? "draftActive" : "draftToggle")));
+      clearBtn.hidden = !hasDraftData(slug);
+    }
+
+    function captureDraft() {
+      if (!enabled || restoring) return;
+      var currentFields = getDraftFields(box);
+      var snapshot = {};
+      var any = false;
+      for (var i = 0; i < currentFields.length; i++) {
+        var el = currentFields[i];
+        var key = draftFieldKey(el, i);
+        var type = (el.getAttribute("type") || "").toLowerCase();
+        if (type === "checkbox" || type === "radio") {
+          snapshot[key] = !!el.checked;
+          any = true;
+        } else {
+          snapshot[key] = el.value;
+          if (el.value !== "") any = true;
+        }
+      }
+      if (any) storageSet(draftDataKey(slug), JSON.stringify(snapshot));
+      else { try { localStorage.removeItem(draftDataKey(slug)); } catch (e) {} }
+      clearBtn.hidden = !any;
+    }
+
+    function restoreDraft() {
+      var saved = readDraftMap(slug);
+      var restoredAny = false;
+      restoring = true;
+      var currentFields = getDraftFields(box);
+      for (var i = 0; i < currentFields.length; i++) {
+        var el = currentFields[i];
+        var key = draftFieldKey(el, i);
+        if (!Object.prototype.hasOwnProperty.call(saved, key)) continue;
+        var val = saved[key];
+        var type = (el.getAttribute("type") || "").toLowerCase();
+        if (type === "checkbox" || type === "radio") {
+          var nextChecked = !!val;
+          if (el.checked !== nextChecked) {
+            el.checked = nextChecked;
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+            restoredAny = true;
+          }
+        } else if (typeof val === "string" && el.value !== val) {
+          el.value = val;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          restoredAny = true;
+        }
+      }
+      restoring = false;
+      if (restoredAny) window.TK.toast(xl("draftRestored"), { type: "info" });
+    }
+
+    function onFieldEvent(e) {
+      if (!enabled || restoring || !isDraftEligible(e.target)) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(captureDraft, 300);
+    }
+
+    toggleBtn.addEventListener("click", function () {
+      enabled = !enabled;
+      storageSet(draftFlagKey(slug), enabled ? "1" : "0");
+      if (enabled) captureDraft();
+      syncBar();
+    });
+
+    clearBtn.addEventListener("click", function () {
+      clearTimeout(saveTimer);
+      try { localStorage.removeItem(draftDataKey(slug)); } catch (e) {}
+      syncBar();
+      window.TK.toast(xl("draftCleared"), { type: "info" });
+    });
+
+    box.addEventListener("input", onFieldEvent);
+    box.addEventListener("change", onFieldEvent);
+
+    actions.appendChild(toggleBtn);
+    actions.appendChild(clearBtn);
+    bar.appendChild(actions);
+    bar.appendChild(window.TK.el("span", "draft-note", xl("draftNote")));
+    wrap.appendChild(bar);
+
+    if (enabled && hasDraftData(slug)) restoreDraft();
+    syncBar();
+
+    var prevCleanup = currentToolCleanup;
+    currentToolCleanup = function () {
+      clearTimeout(saveTimer);
+      box.removeEventListener("input", onFieldEvent);
+      box.removeEventListener("change", onFieldEvent);
+      if (typeof prevCleanup === "function") prevCleanup();
+    };
+  }
+
+  /* Real Offline Status Notice */
+  var offlineBarEl = null;
+  function ensureOfflineNotice() {
+    if (offlineBarEl) return offlineBarEl;
+    offlineBarEl = window.TK.el("div", "offline-notice");
+    offlineBarEl.id = "offlineNotice";
+    offlineBarEl.setAttribute("role", "status");
+    offlineBarEl.setAttribute("aria-live", "polite");
+    offlineBarEl.hidden = true;
+    document.body.appendChild(offlineBarEl);
+    return offlineBarEl;
+  }
+
+  function syncOfflineNotice() {
+    var bar = ensureOfflineNotice();
+    var isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+    bar.hidden = !isOffline;
+    if (!isOffline) return;
+    bar.innerHTML = "";
+    bar.appendChild(window.TK.icon("offline", "ico-sm"));
+    bar.appendChild(window.TK.el("span", "", xl("offlineMsg")));
+  }
+
+  /* In-App PWA Install Button & iOS Instructions Dialog */
+  var deferredInstallPrompt = null;
+  var pwaInstalled = false;
+  var iosModalEl = null;
+
+  function isStandaloneMode() {
+    try {
+      return !!(
+        pwaInstalled ||
+        (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+  function isIosSafari() {
+    var ua = navigator.userAgent || "";
+    var isIos = /iPhone|iPad|iPod/i.test(ua);
+    var isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    return isIos && isSafari;
+  }
+  function closeIosInstallModal() {
+    if (iosModalEl) iosModalEl.hidden = true;
+  }
+  function openIosInstallModal() {
+    if (!iosModalEl) {
+      iosModalEl = window.TK.el("div", "ios-install-modal");
+      iosModalEl.setAttribute("role", "dialog");
+      iosModalEl.setAttribute("aria-modal", "true");
+      iosModalEl.addEventListener("click", function (e) {
+        if (e.target === iosModalEl) closeIosInstallModal();
+      });
+      document.body.appendChild(iosModalEl);
+    }
+    iosModalEl.innerHTML = "";
+    var card = window.TK.el("div", "ios-install-card");
+    var head = window.TK.el("div", "ios-install-head");
+    head.appendChild(window.TK.el("h2", "", xl("installTitle")));
+    var xBtn = window.TK.el("button", "icon-btn");
+    xBtn.type = "button";
+    xBtn.setAttribute("aria-label", window.t("close"));
+    xBtn.appendChild(window.TK.icon("close", "ico-sm"));
+    xBtn.addEventListener("click", closeIosInstallModal);
+    head.appendChild(xBtn);
+    card.appendChild(head);
+    card.appendChild(window.TK.el("p", "ios-install-body", xl("installIosBody")));
+    var okBtn = window.TK.el("button", "btn btn-primary", window.t("close"));
+    okBtn.type = "button";
+    okBtn.addEventListener("click", closeIosInstallModal);
+    card.appendChild(okBtn);
+    iosModalEl.appendChild(card);
+    iosModalEl.hidden = false;
+    xBtn.focus();
+  }
+
+  function renderFooterInstallBtn() {
+    var footerEl = document.getElementById("footerText");
+    if (!footerEl) return;
+    footerEl.innerHTML = "";
+    footerEl.appendChild(window.TK.el("span", "footer-copy", window.t("footer")));
+
+    var canInstall = !isStandaloneMode() && (!!deferredInstallPrompt || isIosSafari());
+    if (!canInstall) return;
+
+    var btn = window.TK.el("button", "btn install-btn");
+    btn.type = "button";
+    btn.id = "pwaInstallBtn";
+    btn.appendChild(window.TK.icon("download", "ico-sm"));
+    btn.appendChild(window.TK.el("span", "", xl("installBtn")));
+    btn.addEventListener("click", function () {
+      if (deferredInstallPrompt) {
+        var promptEvt = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        renderFooterInstallBtn();
+        promptEvt.prompt();
+        promptEvt.userChoice.catch(function () {});
+      } else if (isIosSafari()) {
+        openIosInstallModal();
+      }
+    });
+    footerEl.appendChild(btn);
+  }
+
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    renderFooterInstallBtn();
+  });
+  window.addEventListener("appinstalled", function () {
+    pwaInstalled = true;
+    deferredInstallPrompt = null;
+    closeIosInstallModal();
+    renderFooterInstallBtn();
+    window.TK.toast(xl("installDone"), { type: "success" });
+  });
 
   /* Route, SEO & tool lifecycle helpers */
   function currentPath() {
@@ -165,8 +956,447 @@
     if (typeof fn === "function") {
       try { fn(); } catch (e) {}
     }
+    var hfn = currentHeroCleanup;
+    currentHeroCleanup = null;
+    if (typeof hfn === "function") {
+      try { hfn(); } catch (e) {}
+    }
   }
   window.addEventListener("pagehide", runToolCleanup);
+
+  /* ========================================================================
+     Kinetic Motion Graphics Engine (Pure Vanilla Canvas2D + SVG — 0 Deps)
+     ======================================================================== */
+  function buildKineticMarkSvg() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 120 120");
+    svg.setAttribute("class", "kinetic-emblem");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+
+    function mk(tag, attrs) {
+      var el = document.createElementNS(ns, tag);
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, String(attrs[k]));
+      }
+      return el;
+    }
+
+    var outerRing = mk("g", { class: "ke-ring-cw" });
+    outerRing.appendChild(mk("circle", { cx: 60, cy: 60, r: 52, fill: "none", stroke: "currentColor", "stroke-width": "1.1", "stroke-dasharray": "4 8", opacity: "0.55" }));
+    for (var i = 0; i < 12; i++) {
+      var a = (i * Math.PI * 2) / 12;
+      var r1 = i % 3 === 0 ? 44 : 47;
+      outerRing.appendChild(mk("line", {
+        x1: (60 + Math.cos(a) * r1).toFixed(2),
+        y1: (60 + Math.sin(a) * r1).toFixed(2),
+        x2: (60 + Math.cos(a) * 52).toFixed(2),
+        y2: (60 + Math.sin(a) * 52).toFixed(2),
+        stroke: "currentColor",
+        "stroke-width": i % 3 === 0 ? "1.8" : "1",
+        opacity: i % 3 === 0 ? "0.9" : "0.45"
+      }));
+    }
+    svg.appendChild(outerRing);
+
+    var midRing = mk("g", { class: "ke-ring-ccw" });
+    midRing.appendChild(mk("circle", { cx: 60, cy: 60, r: 34, fill: "none", stroke: "var(--color-spark)", "stroke-width": "1.6", "stroke-dasharray": "48 24 14 24", "stroke-linecap": "round" }));
+    midRing.appendChild(mk("circle", { cx: 94, cy: 60, r: 3, fill: "var(--color-spark)" }));
+    svg.appendChild(midRing);
+
+    var core = mk("g", { class: "ke-core" });
+    core.appendChild(mk("rect", { x: 48, y: 48, width: 24, height: 24, rx: 6, fill: "none", stroke: "currentColor", "stroke-width": "1.8", transform: "rotate(45 60 60)" }));
+    core.appendChild(mk("rect", { x: 53, y: 53, width: 14, height: 14, rx: 3, fill: "currentColor", opacity: "0.9" }));
+    svg.appendChild(core);
+
+    return svg;
+  }
+
+  function buildDropzoneSvgFrame() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "dz-svg-frame");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("preserveAspectRatio", "none");
+    var rect = document.createElementNS(ns, "rect");
+    rect.setAttribute("x", "1");
+    rect.setAttribute("y", "1");
+    rect.setAttribute("width", "calc(100% - 2px)");
+    rect.setAttribute("height", "calc(100% - 2px)");
+    rect.setAttribute("rx", "22");
+    rect.setAttribute("ry", "22");
+    rect.setAttribute("fill", "none");
+    rect.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.appendChild(rect);
+    return svg;
+  }
+
+  function mountHeroMotionCanvas(stage) {
+    if (!stage || !stage.ownerDocument) return null;
+    var canvas = document.createElement("canvas");
+    canvas.className = "hero-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    stage.insertBefore(canvas, stage.firstChild);
+
+    var ctx = null;
+    try { ctx = canvas.getContext("2d"); } catch (e) {}
+    if (!ctx) return null;
+
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var width = 0;
+    var height = 0;
+    var rafId = 0;
+    var running = false;
+    var inView = true;
+    var startTime = performance.now();
+    var pointer = { x: -999, y: -999, tx: -999, ty: -999, active: false };
+    var ripples = [];
+    var nodes = [];
+    var NODE_COUNT = window.innerWidth < 720 ? 18 : 30;
+
+    for (var i = 0; i < NODE_COUNT; i++) {
+      nodes.push({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.00022,
+        vy: (Math.random() - 0.5) * 0.00022,
+        r: 1.4 + Math.random() * 2.2,
+        phase: Math.random() * Math.PI * 2,
+        spark: i % 5 === 0
+      });
+    }
+
+    function getPalette() {
+      var dark = document.documentElement.getAttribute("data-theme") === "dark";
+      return dark
+        ? {
+            primary: "96, 165, 250",
+            spark: "251, 146, 60",
+            ink: "226, 232, 240",
+            arcAlpha: 0.14,
+            lineAlpha: 0.16,
+            waveAlpha: 0.24
+          }
+        : {
+            primary: "37, 99, 235",
+            spark: "234, 88, 12",
+            ink: "15, 23, 42",
+            arcAlpha: 0.10,
+            lineAlpha: 0.11,
+            waveAlpha: 0.18
+          };
+    }
+
+    function resize() {
+      var rect = stage.getBoundingClientRect();
+      width = Math.max(300, Math.round(rect.width));
+      height = Math.max(260, Math.round(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = width + "px";
+      canvas.style.height = height + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawFrame(now) {
+      var t = (now - startTime) * 0.001;
+      var pal = getPalette();
+      ctx.clearRect(0, 0, width, height);
+
+      /* Smooth pointer interpolation */
+      if (pointer.active) {
+        pointer.x += (pointer.tx - pointer.x) * 0.08;
+        pointer.y += (pointer.ty - pointer.y) * 0.08;
+      }
+
+      /* 1. Concentric geometric orbital arcs */
+      var cx = width * 0.5 + (pointer.active ? (pointer.x - width * 0.5) * 0.035 : 0);
+      var cy = height * 0.44 + (pointer.active ? (pointer.y - height * 0.44) * 0.035 : 0);
+      var baseR = Math.min(width, height) * 0.34;
+      for (var rIdx = 0; rIdx < 3; rIdx++) {
+        var radius = baseR + rIdx * (baseR * 0.36);
+        var rot = t * (rIdx % 2 === 0 ? 0.12 : -0.09) + rIdx * 1.1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, rot, rot + Math.PI * (0.7 + rIdx * 0.28));
+        ctx.strokeStyle = "rgba(" + (rIdx === 1 ? pal.spark : pal.primary) + ", " + (pal.arcAlpha * (1 - rIdx * 0.18)) + ")";
+        ctx.lineWidth = rIdx === 0 ? 1.4 : 1;
+        ctx.stroke();
+
+        /* Orbiting vector dot on each arc */
+        var endX = cx + Math.cos(rot + Math.PI * (0.7 + rIdx * 0.28)) * radius;
+        var endY = cy + Math.sin(rot + Math.PI * (0.7 + rIdx * 0.28)) * radius;
+        ctx.beginPath();
+        ctx.arc(endX, endY, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(" + (rIdx === 1 ? pal.spark : pal.primary) + ", " + (pal.arcAlpha * 3.1) + ")";
+        ctx.fill();
+      }
+
+      /* 2. Flowing parametric sine-ribbon curves */
+      for (var w = 0; w < 3; w++) {
+        ctx.beginPath();
+        var amp = (height * 0.055) + w * 14;
+        var freq = 0.0042 + w * 0.0011;
+        var speed = 0.55 + w * 0.22;
+        var yBase = height * (0.56 + (w - 1) * 0.11);
+        for (var x = 0; x <= width; x += 18) {
+          var pull = 0;
+          if (pointer.active) {
+            var dxp = x - pointer.x;
+            var dist = Math.abs(dxp);
+            if (dist < 220) {
+              pull = (1 - dist / 220) * (pointer.y - yBase) * 0.18;
+            }
+          }
+          var y = yBase +
+            Math.sin(x * freq + t * speed + w * 1.4) * amp +
+            Math.cos(x * freq * 0.5 - t * speed * 0.7) * (amp * 0.42) +
+            pull;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        var grad = ctx.createLinearGradient(0, 0, width, 0);
+        var colorStr = w === 1 ? pal.spark : pal.primary;
+        grad.addColorStop(0, "rgba(" + colorStr + ", 0)");
+        grad.addColorStop(0.28, "rgba(" + colorStr + ", " + (pal.waveAlpha * (1 - w * 0.18)) + ")");
+        grad.addColorStop(0.72, "rgba(" + (w === 1 ? pal.primary : pal.spark) + ", " + (pal.waveAlpha * 0.75) + ")");
+        grad.addColorStop(1, "rgba(" + colorStr + ", 0)");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = w === 0 ? 1.8 : 1.15;
+        ctx.stroke();
+      }
+
+      /* 3. Magnetic vector nodes + constellation edges */
+      var linkDist = Math.min(width, 960) * 0.16;
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (motionOK) {
+          n.x += n.vx;
+          n.y += n.vy;
+          if (n.x < 0.02 || n.x > 0.98) n.vx *= -1;
+          if (n.y < 0.04 || n.y > 0.96) n.vy *= -1;
+        }
+        var px = n.x * width;
+        var py = n.y * height + Math.sin(t * 0.8 + n.phase) * (motionOK ? 5 : 0);
+
+        if (pointer.active) {
+          var mx = pointer.x - px;
+          var my = pointer.y - py;
+          var md = Math.sqrt(mx * mx + my * my);
+          if (md < 180 && md > 1) {
+            var force = (1 - md / 180) * 18;
+            px += (mx / md) * force;
+            py += (my / md) * force;
+          }
+        }
+        n._px = px;
+        n._py = py;
+      }
+
+      for (var a = 0; a < nodes.length; a++) {
+        for (var b = a + 1; b < nodes.length; b++) {
+          var dx = nodes[a]._px - nodes[b]._px;
+          var dy = nodes[a]._py - nodes[b]._py;
+          var d = Math.sqrt(dx * dx + dy * dy);
+          if (d < linkDist) {
+            var alpha = (1 - d / linkDist) * pal.lineAlpha;
+            ctx.beginPath();
+            ctx.moveTo(nodes[a]._px, nodes[a]._py);
+            ctx.lineTo(nodes[b]._px, nodes[b]._py);
+            ctx.strokeStyle = "rgba(" + (nodes[a].spark || nodes[b].spark ? pal.spark : pal.primary) + ", " + alpha.toFixed(3) + ")";
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+          }
+        }
+      }
+
+      for (var c = 0; c < nodes.length; c++) {
+        var nd = nodes[c];
+        ctx.beginPath();
+        ctx.arc(nd._px, nd._py, nd.r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(" + (nd.spark ? pal.spark : pal.primary) + ", " + (nd.spark ? 0.58 : 0.42) + ")";
+        ctx.fill();
+      }
+
+      /* 4. Interactive click ripple waves */
+      for (var rp = ripples.length - 1; rp >= 0; rp--) {
+        var rip = ripples[rp];
+        rip.r += 4.2;
+        rip.alpha *= 0.94;
+        if (rip.alpha < 0.015) {
+          ripples.splice(rp, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(rip.x, rip.y, rip.r, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(" + (rip.spark ? pal.spark : pal.primary) + ", " + rip.alpha.toFixed(3) + ")";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+
+    function loop(now) {
+      if (!running) return;
+      drawFrame(now);
+      rafId = window.requestAnimationFrame(loop);
+    }
+
+    function start() {
+      if (!motionOK || running || !inView || document.hidden) return;
+      running = true;
+      rafId = window.requestAnimationFrame(loop);
+    }
+
+    function stop() {
+      running = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+
+    function onMove(e) {
+      var rect = stage.getBoundingClientRect();
+      pointer.tx = e.clientX - rect.left;
+      pointer.ty = e.clientY - rect.top;
+      if (!pointer.active) {
+        pointer.x = pointer.tx;
+        pointer.y = pointer.ty;
+        pointer.active = true;
+      }
+    }
+    function onLeave() { pointer.active = false; }
+    function onDown(e) {
+      if (!motionOK) return;
+      if (e.target && e.target.closest && e.target.closest("input, button, a")) return;
+      var rect = stage.getBoundingClientRect();
+      ripples.push({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        r: 8,
+        alpha: 0.42,
+        spark: ripples.length % 2 === 1
+      });
+    }
+    function onVis() {
+      if (document.hidden) stop();
+      else start();
+    }
+
+    var io = null;
+    if (typeof window.IntersectionObserver === "function") {
+      io = new window.IntersectionObserver(function (entries) {
+        inView = entries[0] ? entries[0].isIntersecting : true;
+        if (inView) start();
+        else stop();
+      }, { threshold: 0.02 });
+      io.observe(stage);
+    }
+
+    var themeObs = null;
+    if (typeof window.MutationObserver === "function") {
+      themeObs = new window.MutationObserver(function () {
+        if (!running) drawFrame(performance.now());
+      });
+      themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+
+    resize();
+    drawFrame(performance.now());
+    start();
+
+    window.addEventListener("resize", resize, { passive: true });
+    document.addEventListener("visibilitychange", onVis);
+    stage.addEventListener("pointermove", onMove, { passive: true });
+    stage.addEventListener("pointerleave", onLeave, { passive: true });
+    stage.addEventListener("pointerdown", onDown, { passive: true });
+
+    return function () {
+      stop();
+      if (io) io.disconnect();
+      if (themeObs) themeObs.disconnect();
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", onVis);
+      stage.removeEventListener("pointermove", onMove);
+      stage.removeEventListener("pointerleave", onLeave);
+      stage.removeEventListener("pointerdown", onDown);
+    };
+  }
+
+  /* Infinite seamless kinetic marquee using real categories & tool counts */
+  function buildCategoryMarquee() {
+    var ribbon = window.TK.el("div", "marquee-ribbon");
+    ribbon.setAttribute("aria-label", window.t("browseDir"));
+
+    var counts = {};
+    window.TOOLS.forEach(function (t) { counts[t.cat] = (counts[t.cat] || 0) + 1; });
+
+    function makeTrack(isClone) {
+      var track = window.TK.el("div", "marquee-track");
+      if (isClone) track.setAttribute("aria-hidden", "true");
+      window.CATEGORIES.forEach(function (cat) {
+        var a = window.TK.el("a", "marquee-item");
+        a.href = "#/tools?cat=" + cat.id;
+        if (isClone) a.tabIndex = -1;
+        a.appendChild(window.TK.icon(cat.id, "ico-sm"));
+        a.appendChild(window.TK.el("span", "marquee-name", window.catName(cat)));
+        a.appendChild(window.TK.el("span", "marquee-num", String(counts[cat.id] || 0)));
+        track.appendChild(a);
+      });
+      return track;
+    }
+
+    var viewport = window.TK.el("div", "marquee-viewport");
+    viewport.appendChild(makeTrack(false));
+    viewport.appendChild(makeTrack(true));
+    ribbon.appendChild(viewport);
+    return ribbon;
+  }
+
+  /* Smooth real count-up animation for capability ratio */
+  function armCountUps(root) {
+    if (!motionOK || !root) return;
+    var els = root.querySelectorAll("[data-count-target]");
+    if (!els.length) return;
+    var io = new window.IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var el = entry.target;
+        io.unobserve(el);
+        var target = parseInt(el.getAttribute("data-count-target") || "0", 10);
+        var suffix = el.getAttribute("data-count-suffix") || "";
+        var t0 = performance.now();
+        var dur = 680;
+        function step(now) {
+          var p = Math.min(1, (now - t0) / dur);
+          var eased = 1 - Math.pow(1 - p, 3);
+          el.textContent = Math.round(eased * target) + suffix;
+          if (p < 1) window.requestAnimationFrame(step);
+        }
+        window.requestAnimationFrame(step);
+      });
+    }, { threshold: 0.4 });
+    for (var i = 0; i < els.length; i++) io.observe(els[i]);
+  }
+
+  /* Global Scroll Progress Hairline (compositor-only scaleX) */
+  var scrollBarEl = window.TK.el("div", "scroll-progress");
+  scrollBarEl.setAttribute("aria-hidden", "true");
+  document.body.appendChild(scrollBarEl);
+  var progTick = false;
+  function syncScrollProgress() {
+    progTick = false;
+    var doc = document.documentElement;
+    var max = Math.max(1, doc.scrollHeight - window.innerHeight);
+    var ratio = Math.min(1, Math.max(0, window.scrollY / max));
+    scrollBarEl.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
+  }
+  window.addEventListener("scroll", function () {
+    if (!progTick) { progTick = true; window.requestAnimationFrame(syncScrollProgress); }
+  }, { passive: true });
+  window.addEventListener("resize", syncScrollProgress, { passive: true });
+  syncScrollProgress();
 
   /* Mobile menu collapse (Doc 02 §1) */
   function setMenuOpen(open) {
@@ -217,7 +1447,89 @@
     }
   }
 
-  /* Favorites (in-place button sync + semantic Undo toast) */
+  /* Favorites / Pinning (shared store, quick-access bar, Undo toast) */
+  var quickBarEl = null;
+  function ensureQuickAccessBar() {
+    if (quickBarEl) return quickBarEl;
+    quickBarEl = window.TK.el("nav", "quick-bar");
+    quickBarEl.id = "quickAccessBar";
+    quickBarEl.hidden = true;
+    if (topbarEl && topbarEl.parentNode) {
+      topbarEl.parentNode.insertBefore(quickBarEl, topbarEl.nextSibling);
+    } else if (app && app.parentNode) {
+      app.parentNode.insertBefore(quickBarEl, app);
+    }
+    return quickBarEl;
+  }
+
+  function renderQuickAccessBar() {
+    var bar = ensureQuickAccessBar();
+    var pinned = favStore.list();
+    var validTools = [];
+    for (var i = 0; i < pinned.length; i++) {
+      var tool = window.toolBySlug(pinned[i]);
+      if (tool) validTools.push(tool);
+    }
+    if (!validTools.length) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+
+    var curPath = currentPath();
+    bar.hidden = false;
+    bar.setAttribute("aria-label", ql("bar"));
+    bar.innerHTML = "";
+
+    var inner = window.TK.el("div", "wrap quick-bar-in");
+    var label = window.TK.el("span", "quick-bar-label");
+    label.appendChild(window.TK.icon("pin-filled", "ico-sm"));
+    label.appendChild(window.TK.el("span", "", ql("bar")));
+    inner.appendChild(label);
+
+    var scroller = window.TK.el("div", "quick-bar-list");
+    scroller.setAttribute("role", "list");
+
+    validTools.forEach(function (tool) {
+      var item = window.TK.el("div", "quick-item");
+      item.setAttribute("role", "listitem");
+      var href = "#/tool/" + encodeURIComponent(tool.slug);
+      var isActive = curPath === href || curPath === "#/tool/" + tool.slug;
+      if (isActive) item.classList.add("active");
+
+      var link = window.TK.el("a", "quick-link");
+      link.href = href;
+      if (isActive) link.setAttribute("aria-current", "page");
+      link.appendChild(window.TK.icon(tool.cat, "ico-sm"));
+      link.appendChild(window.TK.el("span", "quick-link-name", window.toolName(tool)));
+      item.appendChild(link);
+
+      var unpinBtn = window.TK.el("button", "quick-unpin");
+      unpinBtn.type = "button";
+      var unpinLabel = ql("unpin") + ": " + window.toolName(tool);
+      unpinBtn.setAttribute("aria-label", unpinLabel);
+      unpinBtn.title = ql("unpin");
+      unpinBtn.appendChild(window.TK.icon("close", "ico-sm"));
+      unpinBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFav(tool.slug);
+      });
+      item.appendChild(unpinBtn);
+      scroller.appendChild(item);
+    });
+
+    inner.appendChild(scroller);
+
+    var manageLink = window.TK.el("a", "quick-manage", ql("manage"));
+    manageLink.href = "#/favorites";
+    manageLink.setAttribute("aria-label", window.t("favorites"));
+    if (curPath === "#/favorites") manageLink.setAttribute("aria-current", "page");
+    inner.appendChild(manageLink);
+
+    bar.appendChild(inner);
+  }
+
   function applyFavBtn(btn, on, kind) {
     var label = on ? window.t("favRemove") : window.t("favAdd");
     btn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -233,42 +1545,39 @@
     }
   }
   function syncFavButtons(slug) {
-    var on = isFav(slug);
     var btns = app.querySelectorAll("[data-fav-slug]");
     for (var i = 0; i < btns.length; i++) {
-      if (btns[i].getAttribute("data-fav-slug") === slug) {
-        applyFavBtn(btns[i], on, btns[i].getAttribute("data-fav-kind"));
+      var btnSlug = btns[i].getAttribute("data-fav-slug");
+      if (!slug || btnSlug === slug) {
+        applyFavBtn(btns[i], isFav(btnSlug), btns[i].getAttribute("data-fav-kind"));
       }
     }
   }
   function toggleFav(slug) {
-    var idx = favs.indexOf(slug);
-    var removed = idx !== -1;
-    if (!removed) favs.push(slug);
-    else favs.splice(idx, 1);
-    saveFavs();
-    if (currentPath() === "#/favorites") {
-      renderListPage("favorites");
-    } else {
-      syncFavButtons(slug);
-    }
-    if (removed) {
+    var result = favStore.toggle(slug);
+    if (result.removed) {
       window.TK.toast(window.t("favRemovedToast"), {
         type: "info",
         actionLabel: window.t("undo"),
         onAction: function () {
-          if (favs.indexOf(slug) === -1) {
-            favs.splice(Math.min(idx, favs.length), 0, slug);
-            saveFavs();
-            if (currentPath() === "#/favorites") renderListPage("favorites");
-            else syncFavButtons(slug);
-          }
+          favStore.insert(slug, result.index);
         }
       });
     } else {
       window.TK.toast(window.t("favAddedToast"), { type: "success" });
     }
   }
+
+  favStore.subscribe(function (_list, change) {
+    renderQuickAccessBar();
+    if (currentPath() === "#/favorites") {
+      renderListPage("favorites");
+    } else if (change && change.slug) {
+      syncFavButtons(change.slug);
+    } else {
+      syncFavButtons();
+    }
+  });
 
   /* Theme */
   var savedTheme = storageGet("tk_theme", "");
@@ -595,13 +1904,30 @@
     setPageMeta(window.t("heroTitle"), window.t("metaDescHome"));
     app.innerHTML = "";
 
-    /* 1. First viewport: empty breathing space, only the floating
-       search box centred in the page. Headline, lede and popular chips
-       live in the intro section below, revealed on scroll. */
-    var hero = window.TK.el("section", "hero hero-first");
-    var heroIn = window.TK.el("div", "hero-inner");
+    /* 1. Bold Kinetic Motion-Graphics Hero Stage (Canvas2D + SVG + Immediate Headline) */
+    var hero = window.TK.el("section", "hero hero-stage");
+    var heroIn = window.TK.el("div", "hero-inner hero-kinetic-wrap");
 
-    var srchWrap = window.TK.el("div", "hero-search-wrap");
+    var heroTop = window.TK.el("div", "hero-top-meta");
+    heroTop.appendChild(buildKineticMarkSvg());
+    var eyebrowText = fmtToolsCount(window.TOOLS.length) + " · " + window.CATEGORIES.length + " " + window.t("categoriesCount") + " · " + window.t("localBadge");
+    heroTop.appendChild(window.TK.el("p", "hero-eyebrow", eyebrowText));
+    heroIn.appendChild(heroTop);
+
+    var titleEl = window.TK.el("h1", "hero-title hero-kinetic-title");
+    var rawWords = String(window.t("heroTitle") || "").split(/\s+/).filter(Boolean);
+    rawWords.forEach(function (word, wi) {
+      var mask = window.TK.el("span", "k-mask");
+      var inner = window.TK.el("span", "k-word", word);
+      inner.style.setProperty("--wi", String(Math.min(wi, 10)));
+      mask.appendChild(inner);
+      titleEl.appendChild(mask);
+      if (wi < rawWords.length - 1) titleEl.appendChild(document.createTextNode(" "));
+    });
+    heroIn.appendChild(titleEl);
+    heroIn.appendChild(window.TK.el("p", "hero-lede hero-kinetic-lede", window.t("heroLede")));
+
+    var srchWrap = window.TK.el("div", "hero-search-wrap hero-kinetic-search");
     var srch = window.TK.el("div", "hero-search");
     srch.appendChild(window.TK.icon("search", "hero-search-ico"));
     var srchLabel = window.TK.el("label", "sr-only", window.t("heroSearchLabel"));
@@ -617,7 +1943,7 @@
     var kbd = window.TK.el("kbd", "search-kbd", window.t(isMac ? "shortcutHintMac" : "shortcutHint"));
     kbd.title = window.t("paletteLabel");
     function submitHeroSearch() { location.hash = "#/tools?q=" + encodeURIComponent(inp.value.trim()); }
-    var go = window.TK.button(window.t("searchBtn"), "btn-primary", submitHeroSearch);
+    var go = window.TK.button(window.t("searchBtn"), "btn-primary btn-magnetic", submitHeroSearch);
 
     srch.appendChild(srchLabel);
     srch.appendChild(inp);
@@ -702,7 +2028,7 @@
     /* Popular Search Chips (strictly from real data + "All tools" link) */
     var chipLabels = buildPopularChips();
     if (chipLabels.length) {
-      var chipsRow = window.TK.el("div", "hero-chips");
+      var chipsRow = window.TK.el("div", "hero-chips hero-kinetic-chips");
       chipsRow.appendChild(window.TK.el("span", "chips-label", window.t("popularLabel")));
       chipLabels.forEach(function (label) {
         var chip = window.TK.el("button", "chip", label);
@@ -721,23 +2047,15 @@
       moreChip.appendChild(window.TK.el("span", "", window.t("moreChip")));
       moreChip.appendChild(window.TK.icon("arrow-right", "ico-sm"));
       chipsRow.appendChild(moreChip);
+      heroIn.appendChild(chipsRow);
     }
 
-    /* Quiet scroll hint at the bottom of the first viewport */
-    var scrollHint = window.TK.el("div", "scroll-hint");
-    scrollHint.setAttribute("aria-hidden", "true");
     hero.appendChild(heroIn);
-    hero.appendChild(scrollHint);
     app.appendChild(hero);
+    currentHeroCleanup = mountHeroMotionCanvas(hero);
 
-    /* 1b. Intro below the fold: headline, lede, popular chips */
-    var intro = window.TK.el("section", "hero-intro");
-    var introIn = window.TK.el("div", "hero-inner");
-    introIn.appendChild(window.TK.el("h1", "hero-title", window.t("heroTitle")));
-    introIn.appendChild(window.TK.el("p", "hero-lede", window.t("heroLede")));
-    if (typeof chipsRow !== "undefined" && chipsRow) introIn.appendChild(chipsRow);
-    intro.appendChild(introIn);
-    app.appendChild(intro);
+    /* 1b. Infinite Seamless Kinetic Category Marquee Divider */
+    app.appendChild(buildCategoryMarquee());
 
     var suggestSlot = window.TK.el("div", "");
     suggestSlot.id = "suggestSlot";
@@ -800,6 +2118,7 @@
     /* Local File Drop Bento Tile */
     var dropWrap = window.TK.el("div", "bento-drop");
     var dz = window.TK.el("div", "dropzone");
+    dz.appendChild(buildDropzoneSvgFrame());
     dz.tabIndex = 0;
     dz.setAttribute("role", "button");
     dz.setAttribute("aria-label", window.t("dropTitle") + " (" + window.t("chooseFile") + ")");
@@ -875,6 +2194,11 @@
       trust.appendChild(cell);
     });
     app.appendChild(trust);
+
+    /* 3b. Live Browser Capabilities Strip (real runtime detection) */
+    var capStrip = renderCapabilitiesStrip();
+    app.appendChild(capStrip);
+    armCountUps(capStrip);
 
     /* 4. Category Discovery — Disciplined 12-Col Bento (Active categories elevated first) */
     var catSec = window.TK.el("section", "section");
@@ -1063,34 +2387,70 @@
     var isFavPage = kind === "favorites";
     setPageMeta(window.t(isFavPage ? "favorites" : "recent"), window.t(isFavPage ? "metaDescFav" : "metaDescRecent"));
     app.innerHTML = "";
-    var slugs = isFavPage ? favs : recents;
+    var slugs = isFavPage ? favStore.list() : recents;
     var items = [];
     slugs.forEach(function (slug) { var tool = window.toolBySlug(slug); if (tool) items.push(tool); });
     var sec = window.TK.el("section", "section");
     var head = window.TK.el("div", "section-head");
     head.appendChild(window.TK.el("h1", "", window.t(isFavPage ? "favorites" : "recent")));
-    if (!isFavPage && items.length) {
+    var headActions = window.TK.el("div", "fav-toolbar");
+    if (isFavPage) {
+      var exportBtn = window.TK.el("button", "btn");
+      exportBtn.type = "button";
+      exportBtn.appendChild(window.TK.icon("download", "ico-sm"));
+      exportBtn.appendChild(window.TK.el("span", "", xl("exportBtn")));
+      exportBtn.addEventListener("click", exportUserData);
+      headActions.appendChild(exportBtn);
+
+      var importInp = document.createElement("input");
+      importInp.type = "file";
+      importInp.accept = ".json,application/json";
+      importInp.hidden = true;
+      importInp.addEventListener("change", function () {
+        if (importInp.files && importInp.files[0]) importUserData(importInp.files[0]);
+        importInp.value = "";
+      });
+      headActions.appendChild(importInp);
+
+      var importBtn = window.TK.el("button", "btn");
+      importBtn.type = "button";
+      importBtn.appendChild(window.TK.icon("upload", "ico-sm"));
+      importBtn.appendChild(window.TK.el("span", "", xl("importBtn")));
+      importBtn.addEventListener("click", function () { importInp.click(); });
+      headActions.appendChild(importBtn);
+    }
+    if (items.length) {
       var clearBtn = window.TK.el("button", "btn btn-danger");
       clearBtn.type = "button";
       clearBtn.appendChild(window.TK.icon("trash", "ico-sm"));
-      clearBtn.appendChild(window.TK.el("span", "", window.t("clearHistory")));
+      clearBtn.appendChild(window.TK.el("span", "", isFavPage ? ql("clearAll") : window.t("clearHistory")));
       clearBtn.addEventListener("click", function () {
-        var prev = recents.slice();
-        recents = [];
-        saveRecents();
-        renderListPage("recent");
-        window.TK.toast(window.t("historyCleared"), {
-          type: "warning",
-          actionLabel: window.t("undo"),
-          onAction: function () {
-            recents = prev;
-            saveRecents();
-            if (currentPath() === "#/recent") renderListPage("recent");
-          }
-        });
+        if (isFavPage) {
+          var prevFavs = favStore.clear();
+          window.TK.toast(ql("cleared"), {
+            type: "warning",
+            actionLabel: window.t("undo"),
+            onAction: function () { favStore.restoreAll(prevFavs); }
+          });
+        } else {
+          var prev = recents.slice();
+          recents = [];
+          saveRecents();
+          renderListPage("recent");
+          window.TK.toast(window.t("historyCleared"), {
+            type: "warning",
+            actionLabel: window.t("undo"),
+            onAction: function () {
+              recents = prev;
+              saveRecents();
+              if (currentPath() === "#/recent") renderListPage("recent");
+            }
+          });
+        }
       });
-      head.appendChild(clearBtn);
+      headActions.appendChild(clearBtn);
     }
+    if (headActions.childNodes.length) head.appendChild(headActions);
     sec.appendChild(head);
     if (!items.length) {
       var empty = window.TK.el("div", "empty-state");
@@ -1106,7 +2466,42 @@
       return;
     }
     var grid = window.TK.el("div", "grid");
-    items.forEach(function (tool) { grid.appendChild(toolCard(tool, "h2")); });
+    items.forEach(function (tool, idx) {
+      var card = toolCard(tool, "h2");
+      if (isFavPage && items.length > 1) {
+        var orderBar = window.TK.el("div", "fav-order");
+        var prevBtn = window.TK.el("button", "fav-order-btn");
+        prevBtn.type = "button";
+        prevBtn.disabled = idx === 0;
+        prevBtn.title = ql("movePrev");
+        prevBtn.setAttribute("aria-label", ql("movePrev") + ": " + window.toolName(tool));
+        var prevIco = window.TK.icon("chevron-right", "ico-sm");
+        prevIco.classList.add("ico-flip");
+        prevBtn.appendChild(prevIco);
+        prevBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          favStore.move(tool.slug, -1);
+        });
+
+        var nextBtn = window.TK.el("button", "fav-order-btn");
+        nextBtn.type = "button";
+        nextBtn.disabled = idx === items.length - 1;
+        nextBtn.title = ql("moveNext");
+        nextBtn.setAttribute("aria-label", ql("moveNext") + ": " + window.toolName(tool));
+        nextBtn.appendChild(window.TK.icon("chevron-right", "ico-sm"));
+        nextBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          favStore.move(tool.slug, 1);
+        });
+
+        orderBar.appendChild(prevBtn);
+        orderBar.appendChild(nextBtn);
+        card.appendChild(orderBar);
+      }
+      grid.appendChild(card);
+    });
     sec.appendChild(grid);
     app.appendChild(sec);
     armReveal(sec);
@@ -1209,28 +2604,44 @@
     wrap.appendChild(box);
     app.appendChild(wrap);
 
-    var fn = window.TOOL_RENDERERS[slug];
-    if (fn) {
-      try {
-        var cleanup = fn(box);
-        if (typeof cleanup === "function") {
-          currentToolCleanup = cleanup;
-        } else if (cleanup && typeof cleanup.destroy === "function") {
-          currentToolCleanup = function () { cleanup.destroy(); };
-        }
-      } catch (e) {
-        var errBox = window.TK.el("div", "callout callout-error");
-        errBox.setAttribute("role", "alert");
-        errBox.appendChild(window.TK.icon("alert-circle", "ico-sm"));
-        errBox.appendChild(window.TK.el("span", "", window.t("toolFailed") + e.message));
-        box.appendChild(errBox);
-      }
-    } else {
-      var warnBox = window.TK.el("div", "callout callout-warning");
-      warnBox.appendChild(window.TK.icon("alert-triangle", "ico-sm"));
-      warnBox.appendChild(window.TK.el("span", "", window.t("toolNotImpl")));
-      box.appendChild(warnBox);
+    var needsLibs = (tool.cat === "pdf" || PDF_EXTRA_SLUGS[slug]) ||
+      (tool.cat === "files" || ZIP_SLUGS[slug]) || QR_SLUGS[slug];
+    var libsReady = !needsLibs || (
+      (!(tool.cat === "pdf" || PDF_EXTRA_SLUGS[slug]) || CDN_LIBS.pdf.test()) &&
+      (!(tool.cat === "files" || ZIP_SLUGS[slug]) || CDN_LIBS.zip.test()) &&
+      (!QR_SLUGS[slug] || CDN_LIBS.qr.test())
+    );
+
+    if (toolsLoaded && libsReady) {
+      mountToolRenderer(box, slug);
+      setupToolDrafts(wrap, box, slug);
+      return;
     }
+
+    var expectedPath = currentPath();
+    var isAr = document.documentElement.lang === "ar";
+    var loadingNote = window.TK.el("p", "note", isAr ? "جاري تحميل الأداة…" : "Loading tool…");
+    box.appendChild(loadingNote);
+
+    Promise.all([ensureToolsLoaded(), ensureLibsForTool(tool, slug)]).then(function () {
+      if (currentPath() !== expectedPath) return;
+      mountToolRenderer(box, slug);
+      setupToolDrafts(wrap, box, slug);
+    }).catch(function () {
+      if (currentPath() !== expectedPath) return;
+      box.innerHTML = "";
+      var errBox = window.TK.el("div", "callout callout-error");
+      errBox.setAttribute("role", "alert");
+      errBox.appendChild(window.TK.icon("alert-circle", "ico-sm"));
+      errBox.appendChild(window.TK.el("span", "", isAr
+        ? "تعذّر تحميل ملفات الأداة دون اتصال. اتصل بالإنترنت مرة واحدة لإكمال التخزين المؤقت ثم أعد المحاولة."
+        : "Could not load tool files offline. Reconnect once to finish caching, then retry."));
+      box.appendChild(errBox);
+      var retryBtn = window.TK.el("button", "btn btn-primary", isAr ? "إعادة المحاولة" : "Retry");
+      retryBtn.type = "button";
+      retryBtn.addEventListener("click", function () { renderTool(rawSlug); });
+      box.appendChild(retryBtn);
+    });
   }
 
   /* ========================================================================
@@ -1252,7 +2663,8 @@
     var siteName = getSiteName();
     document.getElementById("brandName").textContent = siteName;
     document.getElementById("brandSub").textContent = fmtToolsCount(window.TOOLS.length);
-    document.getElementById("footerText").textContent = window.t("footer");
+    renderFooterInstallBtn();
+    syncOfflineNotice();
     document.getElementById("searchBtnLabel").textContent = window.t("searchBtn");
     if (topSearchKbd) topSearchKbd.textContent = window.t(isMac ? "shortcutHintMac" : "shortcutHint");
     if (palInp) palInp.placeholder = window.t("palettePh");
@@ -1265,6 +2677,7 @@
     clearDragVisuals();
     setMenuOpen(false);
     renderNav();
+    renderQuickAccessBar();
     var path = currentPath();
     if (path === "#/tools") renderDirectory();
     else if (path === "#/recent") renderListPage("recent");
@@ -1273,6 +2686,7 @@
     else if (path.indexOf("#/tool/") === 0) renderTool(path.slice(7));
     else renderHome(suggest);
     window.scrollTo(0, 0);
+    syncScrollProgress();
     animateViewIn();
     armReveal(document);
   }
@@ -1287,10 +2701,16 @@
   function renderPaletteFooter() {
     if (!palFoot) return;
     palFoot.innerHTML = "";
-    [["↑↓", "palHintNav"], ["↵", "palHintOpen"], ["Esc", "palHintClose"]].forEach(function (h) {
+    [
+      ["↑↓", window.t("palHintNav")],
+      ["↵", window.t("palHintOpen")],
+      ["Esc", window.t("palHintClose")],
+      ["Alt+P", xl("palHintPin")],
+      ["Alt+1–9", xl("palHintJump")]
+    ].forEach(function (h) {
       var span = window.TK.el("span", "pal-hint");
       span.appendChild(window.TK.el("kbd", "", h[0]));
-      span.appendChild(window.TK.el("span", "", window.t(h[1])));
+      span.appendChild(window.TK.el("span", "", h[1]));
       palFoot.appendChild(span);
     });
   }
@@ -1367,6 +2787,11 @@
         a.appendChild(main);
 
         var end = window.TK.el("div", "pal-item-end");
+        if (entry.pinned) {
+          var pinIco = window.TK.icon("pin-filled", "ico-sm pal-pin-ico");
+          pinIco.setAttribute("aria-label", xl("palHintJump"));
+          end.appendChild(pinIco);
+        }
         if (entry.badge) end.appendChild(window.TK.el("span", "tag", entry.badge));
         end.appendChild(window.TK.el("span", "pal-enter-cue", "↵"));
         a.appendChild(end);
@@ -1376,14 +2801,15 @@
       });
     }
 
-    var matchedTools = searchTools(query).slice(0, 6).map(function (tool) {
+    var matchedTools = rankToolsForPalette(query).slice(0, 8).map(function (tool) {
       var cat = window.catById(tool.cat);
       return {
         href: "#/tool/" + tool.slug,
         icon: tool.cat,
         title: window.toolName(tool),
         desc: window.toolDesc(tool),
-        badge: cat ? window.catName(cat) : tool.cat
+        badge: cat ? window.catName(cat) : tool.cat,
+        pinned: isFav(tool.slug)
       };
     });
 
@@ -1479,10 +2905,48 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       pal.classList.contains("open") ? closePal(true) : openPal();
+      return;
     }
     if (e.key === "Escape") {
-      if (pal.classList.contains("open")) closePal(true);
+      if (iosModalEl && !iosModalEl.hidden) closeIosInstallModal();
+      else if (pal.classList.contains("open")) closePal(true);
       else if (mainNav && mainNav.classList.contains("open")) { setMenuOpen(false); if (menuBtn) menuBtn.focus(); }
+      return;
+    }
+
+    /* Power-user Alt shortcuts (never fire while typing in form fields) */
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    var active = document.activeElement;
+    if (active) {
+      var tag = (active.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || active.isContentEditable) return;
+    }
+    var keyLower = (e.key || "").toLowerCase();
+    if (keyLower === "p") {
+      e.preventDefault();
+      var path = currentPath();
+      if (path.indexOf("#/tool/") === 0) {
+        var curSlug = path.slice(7);
+        try { curSlug = decodeURIComponent(curSlug); } catch (err) {}
+        if (window.toolBySlug(curSlug)) toggleFav(curSlug);
+      } else {
+        window.TK.toast(xl("pinOnlyOnTool"), { type: "info" });
+      }
+      return;
+    }
+    if (/^[1-9]$/.test(keyLower)) {
+      var pinned = favStore.list();
+      var targetSlug = pinned[parseInt(keyLower, 10) - 1];
+      if (targetSlug && window.toolBySlug(targetSlug)) {
+        e.preventDefault();
+        location.hash = "#/tool/" + encodeURIComponent(targetSlug);
+      }
+      return;
+    }
+    var routeMap = { h: "#/", d: "#/tools", f: "#/favorites", r: "#/recent" };
+    if (Object.prototype.hasOwnProperty.call(routeMap, keyLower)) {
+      e.preventDefault();
+      location.hash = routeMap[keyLower];
     }
   });
 
@@ -1562,9 +3026,126 @@
     }
   });
 
-  /* PWA service worker (best effort — file:// will skip it silently) */
-  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
-    navigator.serviceWorker.register("sw.js").catch(function () {});
+  function sendSwWarm(includeCdn) {
+    if (!("serviceWorker" in navigator) || !navigator.onLine) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      var target = reg.active || navigator.serviceWorker.controller;
+      if (!target) return;
+      target.postMessage({ type: "WARM_TOOLS" });
+      if (includeCdn && !isSaveDataEnabled()) {
+        target.postMessage({ type: "WARM_CDN" });
+      }
+    }).catch(function () {});
   }
+
+  /* PWA service worker & idle warm-up (best effort — file:// skips silently). */
+  function registerServiceWorker() {
+    if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+        .then(function () {
+          sendSwWarm(true);
+        })
+        .catch(function () {});
+    }
+  }
+
+  function startBackgroundWarmup() {
+    registerServiceWorker();
+    if (!isToolRoute() && !isSaveDataEnabled()) {
+      runIdle(function () {
+        ensureToolsLoaded().catch(function () {});
+      }, 3000);
+    }
+  }
+
+  if (document.readyState === "complete") {
+    runIdle(startBackgroundWarmup, 1500);
+  } else {
+    window.addEventListener("load", function () {
+      runIdle(startBackgroundWarmup, 1500);
+    }, { once: true });
+  }
+
+  window.addEventListener("online", function () {
+    syncOfflineNotice();
+    sendSwWarm(true);
+  });
+  window.addEventListener("offline", function () {
+    syncOfflineNotice();
+  });
+
+  /* Pointer-reactive spotlight sheen, subtle 3D tilt, and magnetic CTA pull (desktop fine-pointer + motionOK). */
+  if (
+    motionOK &&
+    window.matchMedia &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  ) {
+    var spotRaf = 0;
+    var spotTarget = null;
+    var prevTiltTarget = null;
+    var spotX = 0;
+    var spotY = 0;
+    var prevMagTarget = null;
+
+    function resetTilt(el) {
+      if (!el) return;
+      el.style.removeProperty("--rx");
+      el.style.removeProperty("--ry");
+      el.classList.remove("is-tilting");
+    }
+    function resetMag(el) {
+      if (!el) return;
+      el.style.removeProperty("--mag-x");
+      el.style.removeProperty("--mag-y");
+    }
+
+    document.addEventListener("pointermove", function (e) {
+      var magEl = e.target && e.target.closest ? e.target.closest(".btn-magnetic") : null;
+      if (prevMagTarget && prevMagTarget !== magEl) resetMag(prevMagTarget);
+      prevMagTarget = magEl;
+      if (magEl) {
+        var mr = magEl.getBoundingClientRect();
+        var mdx = (e.clientX - (mr.left + mr.width * 0.5)) / Math.max(1, mr.width * 0.5);
+        var mdy = (e.clientY - (mr.top + mr.height * 0.5)) / Math.max(1, mr.height * 0.5);
+        magEl.style.setProperty("--mag-x", (mdx * 4.5).toFixed(2) + "px");
+        magEl.style.setProperty("--mag-y", (mdy * 4.5).toFixed(2) + "px");
+      }
+
+      var el = e.target && e.target.closest
+        ? e.target.closest(".card, .cat-tile, .bento-featured, .featured-tool-row")
+        : null;
+      if (prevTiltTarget && prevTiltTarget !== el) resetTilt(prevTiltTarget);
+      prevTiltTarget = el;
+      if (!el) return;
+      spotTarget = el;
+      spotX = e.clientX;
+      spotY = e.clientY;
+      if (spotRaf) return;
+      spotRaf = window.requestAnimationFrame(function () {
+        spotRaf = 0;
+        if (!spotTarget) return;
+        var rect = spotTarget.getBoundingClientRect();
+        var lx = spotX - rect.left;
+        var ly = spotY - rect.top;
+        spotTarget.style.setProperty("--mx", lx + "px");
+        spotTarget.style.setProperty("--my", ly + "px");
+        var isLarge = spotTarget.classList.contains("bento-featured");
+        var maxDeg = isLarge ? 1.8 : 4.2;
+        var px = (lx / Math.max(1, rect.width)) - 0.5;
+        var py = (ly / Math.max(1, rect.height)) - 0.5;
+        spotTarget.style.setProperty("--rx", (-py * maxDeg * 2).toFixed(2) + "deg");
+        spotTarget.style.setProperty("--ry", (px * maxDeg * 2).toFixed(2) + "deg");
+        spotTarget.classList.add("is-tilting");
+      });
+    }, { passive: true });
+
+    document.addEventListener("pointerleave", function () {
+      resetTilt(prevTiltTarget);
+      resetMag(prevMagTarget);
+      prevTiltTarget = null;
+      prevMagTarget = null;
+    }, { passive: true });
+  }
+
   render();
 })();
